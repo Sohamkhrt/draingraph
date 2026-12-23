@@ -6,7 +6,7 @@ import type { DispatchPlan } from "@/sim/optimizer";
 import { FORECAST_SECONDS } from "@/sim/optimizer";
 import { startPlanner } from "@/sim/plannerClient";
 import type { BudgetPlan } from "@/sim/recommender";
-import type { SavedSession, Session, Snapshot } from "@/sim/session";
+import type { SavedSession, Session, Snapshot, Storm } from "@/sim/session";
 import type { Blockages } from "@/sim/types";
 import { rupees } from "./hud/format";
 import type { GameMode } from "./GameHUD";
@@ -35,6 +35,7 @@ export interface Stage {
 
 export interface Controls {
   rain: number;
+  storm: Storm;
   playing: boolean;
   speed: number;
   holdAt: number | null;
@@ -61,7 +62,7 @@ export function useGuidedDemo({
 }: {
   session: Session;
   data: Snapshot;
-  controls: { rain: number; playing: boolean; speed: number };
+  controls: Omit<Controls, "holdAt">;
   onControls: (next: Partial<Controls>) => void;
   onStage: (stage: Stage) => void;
 }): { demo: DemoView | null; start: () => void } {

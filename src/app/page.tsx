@@ -5,13 +5,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import GameHUD, { type GameMode } from "@/components/GameHUD";
 import type { Pick, ViewMode } from "@/components/scene/shared";
 import { useGuidedDemo, type Controls, type Stage } from "@/components/useGuidedDemo";
-import { seededRandom } from "@/sim/cityGenerator";
+import { seededRandom } from "@/sim/ward";
 import { RUNOFF_C } from "@/sim/hydrology";
 import { INTERVENTION_INFO } from "@/sim/interventions";
 import type { DispatchPlan } from "@/sim/optimizer";
 import { startPlanner, type PlannerRequest } from "@/sim/plannerClient";
 import type { BudgetPlan } from "@/sim/recommender";
-import { Session } from "@/sim/session";
+import { JULY_2005, Session, type Storm } from "@/sim/session";
 import type { Blockages, InterventionKind } from "@/sim/types";
 
 const CityScene = dynamic(() => import("@/components/CityScene"), {
@@ -42,9 +42,13 @@ function describe(session: Session, pick: Pick | null): string {
 }
 
 export default function Home() {
-  const [session] = useState(() => new Session());
+  const [session] = useState(() => {
+    const s = new Session();
+    s.configure({ storm: "july2005", speed: 2 });
+    return s;
+  });
   const [data, setData] = useState(() => session.snapshot());
-  const [controls, setControls] = useState({ rain: 50, playing: true, speed: 1 });
+  const [controls, setControls] = useState({ rain: JULY_2005.firstHour, storm: "july2005" as Storm, playing: true, speed: 2 });
   const [mode, setMode] = useState<GameMode>("plan");
   const [view, setView] = useState<ViewMode>("standard");
   const [tool, setTool] = useState<InterventionKind>("bioswale");
@@ -161,7 +165,7 @@ export default function Home() {
         kind,
         interventions: session.interventions,
         blockages: session.blockages,
-        rain: controls.rain || 50,
+        rain: controls.storm === "july2005" ? JULY_2005.firstHour : controls.rain || 50,
       },
       (message) => {
         if (message.type === "progress") {
@@ -263,7 +267,12 @@ export default function Home() {
           // Culverts live underground, so show the pipes.
           if (next === "culvert") setView("network");
         }}
-        onRain={(rain) => update({ rain })}
+        onRain={(rain) => update({ rain, storm: "steady" })}
+        onStorm={() => {
+          update({ rain: JULY_2005.firstHour, storm: "july2005" });
+          session.reset();
+          refresh();
+        }}
         onPlaying={(playing) => update({ playing })}
         onSpeed={(speed) => update({ speed })}
         onReset={() => {

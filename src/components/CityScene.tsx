@@ -7,10 +7,13 @@ import type { Group } from "three";
 import { patchCells } from "@/sim/interventions";
 import type { Session } from "@/sim/session";
 import type { Intervention } from "@/sim/types";
-import { CompareRenderer } from "./scene/Compare";
+import { Cars } from "./scene/Cars";
+import { Buildings, Flyovers, Lamps, Trains, Trees } from "./scene/CityBlocks";
+import { Ground } from "./scene/Ground";
 import { Network } from "./scene/Network";
-import { Buildings, Streets, Trees } from "./scene/Props";
-import { Terrain } from "./scene/Terrain";
+import { RenderRig } from "./scene/RenderRig";
+import { Rescue } from "./scene/Rescue";
+import { Storm } from "./scene/Storm";
 import { Water } from "./scene/Water";
 import { HoverTiles, Works } from "./scene/Works";
 import type { Pick, ViewMode } from "./scene/shared";
@@ -58,38 +61,31 @@ export default function CityScene({
     onHover(pick);
   };
 
-  const sky = view === "network" ? "#1b2230" : "#bcd9ee";
+  const dressed = view === "standard";
 
   return (
     <Canvas
-      shadows="percentage"
-      dpr={[1, 1.75]}
-      camera={{ position: [18, 44, 42], fov: 42, near: 1, far: 400 }}
+      dpr={[1, 1.5]}
+      gl={{ powerPreference: "high-performance" }}
+      camera={{ position: [-13.5, 8.2, 19], fov: 40, near: 0.3, far: 320 }}
       style={{ cursor: target === "none" ? "grab" : "crosshair" }}
     >
-      <color attach="background" args={[sky]} />
-      <fog attach="fog" args={[sky, 90, 190]} />
-      <hemisphereLight args={["#dff0ff", "#7d6a52", view === "network" ? 1.1 : 1.35]} />
-      <directionalLight
-        position={[34, 46, 18]}
-        intensity={view === "network" ? 0.7 : 1.7}
-        color="#fff1d6"
-        castShadow
-        shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-48}
-        shadow-camera-right={48}
-        shadow-camera-top={48}
-        shadow-camera-bottom={-48}
-        shadow-camera-far={140}
-        shadow-bias={-0.0006}
-      />
-      <Terrain city={city} view={view} onPick={onPick} onHover={hover} />
-      <Streets city={city} view={view} />
-      <Buildings city={city} view={view} onPick={onPick} onHover={hover} />
-      <Trees city={city} view={view} />
+      <Storm session={session} view={view} />
+      <Ground city={city} view={view} onPick={onPick} onHover={hover} />
+      <Buildings city={city} view={view} />
+      <Flyovers city={city} />
+      {dressed && (
+        <>
+          <Trains city={city} />
+          <Trees city={city} />
+          <Lamps city={city} />
+        </>
+      )}
       <group ref={after}>
         <Works city={city} works={interventions} />
         <Water session={session} view={view} layer="live" />
+        <Cars session={session} layer="live" />
+        <Rescue session={session} layer="live" />
         <Network
           session={session}
           layer="live"
@@ -105,9 +101,10 @@ export default function CityScene({
         />
       </group>
       {comparing && (
-        <>
           <group ref={before} visible={false}>
             <Water session={session} view={view} layer="before" />
+            <Cars session={session} layer="before" />
+            <Rescue session={session} layer="before" />
             <Network
               session={session}
               layer="before"
@@ -122,18 +119,17 @@ export default function CityScene({
               onHover={hover}
             />
           </group>
-          <CompareRenderer beforeRef={before} afterRef={after} />
-        </>
       )}
+      <RenderRig city={city} mirror={dressed} beforeRef={before} afterRef={after} comparing={comparing} />
       <HoverTiles city={city} cells={footprint} />
       <OrbitControls
         makeDefault
         enableDamping
         dampingFactor={0.08}
-        minDistance={12}
-        maxDistance={120}
-        maxPolarAngle={Math.PI * 0.44}
-        target={[2, 0, 2]}
+        minDistance={5}
+        maxDistance={95}
+        maxPolarAngle={Math.PI * 0.47}
+        target={[-3, 0.8, 1.5]}
       />
     </Canvas>
   );

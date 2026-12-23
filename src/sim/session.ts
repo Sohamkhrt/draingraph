@@ -3,7 +3,9 @@
  * shadow run of the same storm, used to price the damage prevented.
  * Framework agnostic; React only reads snapshots of it.
  */
-import { generateCity } from "./cityGenerator";
+import { AccessMap, type Route } from "./access";
+import { createTraffic, stepTraffic, strandedCount, type Traffic } from "./traffic";
+import { loadCity } from "./ward";
 import {
   buildModel,
   clampBlockage,
@@ -26,7 +28,39 @@ import type {
 /** Simulated seconds per real second at 1x. */
 export const BASE_RATE = 60;
 const SAMPLE_SECONDS = 60;
+const ACCESS_SECONDS = 20;
 const HISTORY_LIMIT = 90;
+
+/**
+ * 26 July 2005, Santacruz gauge: over 190 mm fell between 14:30 and 15:30 and 481 mm by
+ * 18:30, so the later three hours average 97 mm/hr.
+ */
+export const JULY_2005 = { firstHour: 190, after: 97, hours: 4 };
+export type Storm = "steady" | "july2005";
+
+/** Can the ambulance reach KEM Hospital by street? */
+export interface Access {
+  route: Route | null;
+  /** Dry-day travel time, minutes. */
+  dryMinutes: number;
+  /** Storm time when the hospital was first cut off, s, or null. */
+  cutAt: number | null;
+  /** Total time without a passable route, s. */
+  cutSeconds: number;
+}
+
+/** One ward under one storm. */
+interface Run {
+  model: Model;
+  state: SimulationState;
+  traffic: Traffic;
+  access: Access;
+}
+
+export interface Impact extends Metrics {
+  access: Access;
+  vehiclesStranded: number;
+}
 
 export interface Sample {
   minute: number;
@@ -34,14 +68,14 @@ export interface Sample {
   overflow: number;
 }
 
-export interface Snapshot extends Metrics {
+export interface Snapshot extends Impact {
   damagePrevented: number;
   budgetRemaining: number;
   history: Sample[];
   interventions: Intervention[];
   blockages: Blockages;
   /** The same storm with no works and no desilting. */
-  before: Metrics;
+  before: Impact;
 }
 
 /** "live" is the player's ward; "before" is the do-nothing shadow run. */
@@ -54,13 +88,15 @@ export interface SavedSession {
 }
 
 export class Session {
-  readonly city: City = generateCity();
+  readonly city: City = loadCity();
   interventions: Intervention[] = [];
   /** Silt as injected by the player; the shadow run keeps all of it. */
   injected: Blockages = {};
   /** Silt currently in the live network. */
   blockages: Blockages = {};
+  /** Rain set by the slider, mm/hr. Ignored while a recorded storm plays. */
   rain = 50;
+  storm: Storm = "steady";
   playing = true;
   speed = 1;
   /** Storm time to hold at, in simulated seconds, or null to run on. */
@@ -68,32 +104,71 @@ export class Session {
   /** Bumped whenever works or silt change, so the 3D scene can rebuild. */
   revision = 0;
 
-  model!: Model;
-  state!: SimulationState;
-  private shadowModel!: Model;
-  private shadow!: SimulationState;
+  readonly accessMap = new AccessMap(this.city);
+  private live!: Run;
+  private shadow!: Run;
   private history: Sample[] = [];
   private accumulator = 0;
 
   constructor() {
-    this.rebuild();
-    this.reset();
+    this.live = this.newRun(buildModel(this.city, [], {}));
+    this.shadow = this.newRun(this.live.model);
+  }
+
+  get state(): SimulationState {
+    return this.live.state;
+  }
+
+  /** Rain falling right now, mm/hr. */
+  get rainNow(): number {
+    if (this.storm === "steady") return this.rain;
+    const t = this.live.state.time;
+    if (t < 3600) return JULY_2005.firstHour;
+    return t < JULY_2005.hours * 3600 ? JULY_2005.after : 0;
+  }
+
+  private newRun(model: Model): Run {
+    return {
+      model,
+      state: createState(this.city),
+      traffic: createTraffic(this.city),
+      access: {
+        route: this.accessMap.dry,
+        dryMinutes: this.accessMap.dry.minutes,
+        cutAt: null,
+        cutSeconds: 0,
+      },
+    };
   }
 
   private rebuild() {
-    this.model = buildModel(this.city, this.interventions, this.blockages);
-    this.shadowModel = buildModel(this.city, [], this.injected);
+    this.live.model = buildModel(this.city, this.interventions, this.blockages);
+    this.shadow.model = buildModel(this.city, [], this.injected);
+    this.updateAccess(this.live, 0);
+    this.updateAccess(this.shadow, 0);
     this.revision++;
+  }
+
+  private updateAccess(run: Run, seconds: number) {
+    const route = this.accessMap.route(run.state.waterDepth, run.model.raised);
+    run.access = {
+      ...run.access,
+      route,
+      cutAt: run.access.cutAt ?? (route ? null : run.state.time),
+      cutSeconds: run.access.cutSeconds + (route ? 0 : seconds),
+    };
   }
 
   configure(next: {
     rain?: number;
+    storm?: Storm;
     playing?: boolean;
     speed?: number;
     holdAt?: number | null;
   }) {
     if (next.holdAt !== undefined) this.holdAt = next.holdAt;
     this.rain = next.rain ?? this.rain;
+    this.storm = next.storm ?? this.storm;
     this.playing = next.playing ?? this.playing;
     this.speed = next.speed ?? this.speed;
   }
@@ -107,8 +182,8 @@ export class Session {
   }
 
   reset() {
-    this.state = createState(this.city);
-    this.shadow = createState(this.city);
+    this.live = this.newRun(this.live.model);
+    this.shadow = this.newRun(this.shadow.model);
     this.history = [];
     this.accumulator = 0;
   }
@@ -129,13 +204,17 @@ export class Session {
   }
 
   tick() {
-    step(this.model, this.state, this.rain);
-    step(this.shadowModel, this.shadow, this.rain);
+    const rain = this.rainNow;
+    for (const run of [this.live, this.shadow]) {
+      step(run.model, run.state, rain);
+      stepTraffic(this.city, run.traffic, run.state.waterDepth, run.model.raised, FIXED_DT);
+      if (run.state.time % ACCESS_SECONDS === 0) this.updateAccess(run, ACCESS_SECONDS);
+    }
     if (this.state.time % SAMPLE_SECONDS === 0) {
       const overflow = this.state.nodes.reduce((sum, n) => sum + n.surcharge, 0) * 1000;
       this.history.push({
         minute: this.state.time / 60,
-        rain: this.rain,
+        rain,
         overflow: Math.round(overflow),
       });
       if (this.history.length > HISTORY_LIMIT) this.history.shift();
@@ -157,12 +236,17 @@ export class Session {
 
   layer(which: Layer): {
     state: SimulationState;
+    traffic: Traffic;
+    access: Access;
+    raised: Uint8Array;
     blockages: Blockages;
     works: Intervention[];
   } {
+    const { state, traffic, access, model } = which === "live" ? this.live : this.shadow;
+    const run = { state, traffic, access, raised: model.raised };
     return which === "live"
-      ? { state: this.state, blockages: this.blockages, works: this.interventions }
-      : { state: this.shadow, blockages: this.injected, works: [] };
+      ? { ...run, blockages: this.blockages, works: this.interventions }
+      : { ...run, blockages: this.injected, works: [] };
   }
 
   save(): SavedSession {
@@ -200,8 +284,13 @@ export class Session {
   }
 
   snapshot(): Snapshot {
-    const metrics = computeMetrics(this.model, this.state, this.rain);
-    const before = computeMetrics(this.shadowModel, this.shadow, this.rain);
+    const impact = (run: Run): Impact => ({
+      ...computeMetrics(run.model, run.state, this.rainNow),
+      access: run.access,
+      vehiclesStranded: strandedCount(run.traffic),
+    });
+    const metrics = impact(this.live);
+    const before = impact(this.shadow);
     return {
       ...metrics,
       before,

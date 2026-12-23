@@ -1,7 +1,7 @@
-import { cellIndex, GRID_SIZE } from "./cityGenerator";
+import { cellIndex, GRID_SIZE } from "./ward";
 import type { City, Intervention, InterventionKind } from "./types";
 
-export const BUDGET = 5_00_00_000; // ₹5 Cr
+export const BUDGET = 130_00_00_000; // ₹130 Cr, what BMC spent on the Hindmata tanks and pumps
 
 export const INTERVENTION_INFO: Record<
   InterventionKind,
@@ -9,33 +9,56 @@ export const INTERVENTION_INFO: Record<
 > = {
   pavement: {
     label: "Permeable Pavement",
-    cost: 18_00_000,
+    cost: 80_00_000,
     target: "tile",
     blurb: "3×3 tiles. Cuts runoff C to 0.40 and lets ponded water soak in.",
   },
   bioswale: {
     label: "Bioswale / Rain Garden",
-    cost: 25_00_000,
+    cost: 1_00_00_000,
     target: "tile",
     blurb: "3×3 tiles. C drops to 0.20, plus soil storage that soaks up local runoff.",
   },
   tank: {
     label: "Detention Tank",
-    cost: 90_00_000,
+    cost: 35_00_00_000,
     target: "node",
-    blurb: "6,000 m³ vault at a manhole. Swallows surcharge and nearby ponding.",
+    blurb: "1 crore litre vault at a manhole. Swallows surcharge and nearby ponding.",
   },
   culvert: {
     label: "Box Culvert Upgrade",
-    cost: 60_00_000,
+    cost: 13_00_00_000,
     target: "edge",
     blurb: "Doubles the capacity of one pipe run.",
   },
+  lifeline: {
+    label: "Raised Lifeline Road",
+    cost: 20_00_00_000,
+    target: "node",
+    blurb: "Lifts 140 m of road above the flood so ambulances can pass. Doesn't drain water.",
+  },
 };
 
-export const TANK_VOLUME = 6000;
+const LIFELINE_RADIUS = 3;
 
-/** Cell indices covered by a 3×3 patch centred on `centre`, skipping the river. */
+/** Road cells lifted by a raised road at `nodeId`: about 140 m of carriageway. */
+export function lifelineCells(city: City, nodeId: string): number[] {
+  const node = city.nodes.find((n) => n.id === nodeId);
+  if (!node) return [];
+  const out: number[] = [];
+  for (let z = node.z - LIFELINE_RADIUS; z <= node.z + LIFELINE_RADIUS; z++) {
+    for (let x = node.x - LIFELINE_RADIUS; x <= node.x + LIFELINE_RADIUS; x++) {
+      if (x < 0 || z < 0 || x >= GRID_SIZE || z >= GRID_SIZE) continue;
+      const i = cellIndex(x, z);
+      if (city.cells[i].surface === "road") out.push(i);
+    }
+  }
+  return out;
+}
+
+export const TANK_VOLUME = 10_000;
+
+/** Cell indices covered by a 3×3 patch centred on `centre`. */
 export function patchCells(city: City, centre: number): number[] {
   const { x, z } = city.cells[centre];
   const out: number[] = [];
@@ -44,8 +67,7 @@ export function patchCells(city: City, centre: number): number[] {
       const nx = x + dx;
       const nz = z + dz;
       if (nx < 0 || nz < 0 || nx >= GRID_SIZE || nz >= GRID_SIZE) continue;
-      const i = cellIndex(nx, nz);
-      if (city.cells[i].surface !== "river") out.push(i);
+      out.push(cellIndex(nx, nz));
     }
   }
   return out;
@@ -71,8 +93,8 @@ export function toggleIntervention(
   const info = INTERVENTION_INFO[kind];
   if (info.target === "tile") {
     const patch = patchCells(city, Number(target));
-    if (city.cells[Number(target)].surface === "river" || patch.length === 0) {
-      return { ok: false, reason: "Can't build in the river channel." };
+    if (patch.some((c) => city.cells[c].surface === "rail")) {
+      return { ok: false, reason: "Can't dig up the railway." };
     }
     const overlaps = list.some(
       (i) =>

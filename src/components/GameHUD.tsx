@@ -26,7 +26,7 @@ import { INTERVENTION_INFO } from "@/sim/interventions";
 import { MAX_BLOCKAGE } from "@/sim/hydrology";
 import type { DispatchPlan } from "@/sim/optimizer";
 import type { BudgetPlan } from "@/sim/recommender";
-import type { Snapshot } from "@/sim/session";
+import type { Snapshot, Storm } from "@/sim/session";
 import type { InterventionKind } from "@/sim/types";
 import { BudgetCard } from "./hud/BudgetCard";
 import { CompareCard, CompareLabels } from "./hud/ComparePanel";
@@ -50,7 +50,9 @@ export interface HudProps {
   mode: GameMode;
   view: ViewMode;
   tool: InterventionKind;
+  /** Slider value, mm/hr. */
   rain: number;
+  storm: Storm;
   playing: boolean;
   speed: number;
   hint: string;
@@ -69,6 +71,8 @@ export interface HudProps {
   onView: (view: ViewMode) => void;
   onTool: (tool: InterventionKind) => void;
   onRain: (rain: number) => void;
+  /** Replays the recorded storm of 26 July 2005. */
+  onStorm: () => void;
   onPlaying: (playing: boolean) => void;
   onReset: () => void;
   onSpeed: (speed: number) => void;
@@ -102,9 +106,8 @@ const TOOLS: { id: InterventionKind; icon: typeof Box }[] = [
 ];
 
 const PRESETS = [
-  { label: "Light Rain", rain: 20 },
   { label: "Monsoon", rain: 50 },
-  { label: "Cloudburst", rain: 90 },
+  { label: "Heavy hour", rain: 100 },
 ];
 
 function DockButton({
@@ -315,7 +318,7 @@ export default function GameHUD(props: HudProps) {
               type="range"
               className="w-full accent-sky-400"
               min={0}
-              max={120}
+              max={200}
               step={5}
               value={rain}
               onChange={(e) => props.onRain(Number(e.target.value))}
@@ -325,13 +328,17 @@ export default function GameHUD(props: HudProps) {
             {PRESETS.map((p) => (
               <button
                 key={p.rain}
-                className={`chip ${rain === p.rain ? "chip-on" : ""}`}
+                className={`chip ${props.storm === "steady" && rain === p.rain ? "chip-on" : ""}`}
                 onClick={() => props.onRain(p.rain)}
               >
                 {p.label}
                 <span className="block text-[10px] opacity-70">{p.rain} mm/hr</span>
               </button>
             ))}
+            <button className={`chip ${props.storm === "july2005" ? "chip-on" : ""}`} onClick={props.onStorm}>
+              26 July 2005
+              <span className="block text-[10px] opacity-70">190 mm/hr</span>
+            </button>
           </div>
           <div className="mt-1.5 flex gap-1">
             <button

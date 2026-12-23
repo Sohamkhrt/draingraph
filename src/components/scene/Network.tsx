@@ -5,14 +5,13 @@ import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import * as THREE from "three";
-import { cellIndex } from "@/sim/cityGenerator";
+import { TANK_VOLUME } from "@/sim/interventions";
 import type { Layer, Session } from "@/sim/session";
 import type { DrainNode, PipeEdge } from "@/sim/types";
-import type { PickHandlers } from "./Terrain";
-import { loadColour, worldX, worldZ, Y_SCALE } from "./shared";
+import { groundY, loadColour, worldX, worldZ, type PickHandlers } from "./shared";
 
 const surfaceY = (session: Session, node: DrainNode) =>
-  session.city.cells[cellIndex(node.x, node.z)].terrainHeight * Y_SCALE;
+  groundY(session.city, node.x, node.z);
 
 interface Props extends PickHandlers {
   session: Session;
@@ -182,7 +181,7 @@ function Manhole({
       geyser.current.scale.set(s, Math.min(2, 0.4 + state.surcharge / 3) * s, s);
     }
     if (tankFill.current) {
-      const fill = Math.max(0.03, run.tankStored[index] / 6000);
+      const fill = Math.max(0.03, run.tankStored[index] / TANK_VOLUME);
       tankFill.current.scale.y = fill;
       tankFill.current.position.y = -1.9 + fill * 0.75;
     }

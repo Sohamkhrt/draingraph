@@ -4,9 +4,9 @@ export type Surface =
   | "residential"
   | "park"
   | "open"
-  | "river";
+  | "rail";
 
-export type InterventionKind = "pavement" | "bioswale" | "tank" | "culvert";
+export type InterventionKind = "pavement" | "bioswale" | "tank" | "culvert" | "lifeline";
 
 export interface GridSpec {
   /** Cells per side. */
@@ -19,8 +19,10 @@ export interface Cell {
   x: number;
   z: number;
   surface: Surface;
-  /** Ground elevation in metres above river datum. */
+  /** Ground elevation, metres above sea level. */
   terrainHeight: number;
+  /** Estimated residents, spread by built floor area. */
+  residents: number;
 }
 
 export interface DrainNode {
@@ -43,20 +45,15 @@ export interface PipeEdge {
   maxCapacity: number;
 }
 
-export interface Building {
-  x: number;
-  z: number;
-  width: number;
-  depth: number;
-  height: number;
-  kind: "commercial" | "residential";
-  tint: number;
-}
-
-export interface Tree {
-  x: number;
-  z: number;
-  scale: number;
+/** One street-level link between two junctions. Flyovers are left out. */
+export interface StreetEdge {
+  a: number;
+  b: number;
+  length: number;
+  points: [number, number][];
+  kind: string;
+  name: string;
+  cells: number[];
 }
 
 export interface City {
@@ -64,9 +61,9 @@ export interface City {
   cells: Cell[];
   nodes: DrainNode[];
   edges: PipeEdge[];
-  buildings: Building[];
-  trees: Tree[];
-  roundabout: { x: number; z: number; radius: number };
+  /** Street junctions, metres from the ward centre. */
+  corners: [number, number][];
+  streets: StreetEdge[];
 }
 
 /** A capital work. `target` is a cell index, a node id or an edge id depending on `kind`. */
@@ -121,4 +118,6 @@ export interface Metrics {
   peakOverflowLps: number;
   rationalPeakQ: number;
   damage: number;
+  /** Residents of cells with more than 15 cm of water. */
+  peopleAffected: number;
 }

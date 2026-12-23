@@ -2,7 +2,7 @@
 import { buildModel, createState, FIXED_DT, floodedVolume, step } from "./hydrology";
 import type { Blockages, City, Intervention } from "./types";
 
-export const FORECAST_SECONDS = 1800;
+export const FORECAST_SECONDS = 3600;
 
 export interface DispatchItem {
   nodeId: string;

@@ -2,8 +2,8 @@
  * Fixed-timestep surface + pipe hydrology. Pure TypeScript with no DOM or
  * three.js imports, so it runs identically in the browser and in tests.
  */
-import { cellIndex, GRID_SIZE, OUTFALL_CAPACITY } from "./cityGenerator";
-import { patchCells, TANK_VOLUME } from "./interventions";
+import { cellIndex, GRID_SIZE, OUTFALL_CAPACITY } from "./ward";
+import { lifelineCells, patchCells, TANK_VOLUME } from "./interventions";
 import type {
   Blockages,
   City,
@@ -23,7 +23,7 @@ export const RUNOFF_C: Record<Surface, number> = {
   residential: 0.7,
   park: 0.2,
   open: 0.35,
-  river: 0,
+  rail: 0.4,
 };
 
 /** Replacement land value used by the depth-damage estimate, ₹ per m². */
@@ -33,9 +33,10 @@ const VALUE_PER_M2: Record<Surface, number> = {
   residential: 3500,
   park: 200,
   open: 100,
-  river: 0,
+  rail: 2500,
 };
 
+const TOTAL_OUTFALL = Object.values(OUTFALL_CAPACITY).reduce((s, v) => s + v, 0);
 const FLOW_COEFF = 0.2; // share of the head difference moved per step (<= 0.25 is stable)
 const SWALE_DEPTH_M = 0.35; // soil + ponding storage per bioswale cell
 const SWALE_RATE = 2.0e-4; // m/s soak-in rate while storage remains
@@ -59,7 +60,6 @@ export interface Model {
   infiltration: Float32Array;
   swaleCapacity: Float32Array; // metres
   height: Float32Array;
-  river: Uint8Array;
   nodeCells: number[][];
   nodeCell: number[];
   order: number[];
@@ -69,17 +69,18 @@ export interface Model {
   blockage: Float64Array;
   tankNodes: number[];
   tankCells: number[][];
+  /** Cells carried above the flood by a raised road. */
+  raised: Uint8Array;
 }
 
-function cellsAround(city: City, x: number, z: number, radius: number): number[] {
+function cellsAround(x: number, z: number, radius: number): number[] {
   const out: number[] = [];
   for (let dz = -radius; dz <= radius; dz++) {
     for (let dx = -radius; dx <= radius; dx++) {
       const nx = x + dx;
       const nz = z + dz;
       if (nx < 0 || nz < 0 || nx >= GRID_SIZE || nz >= GRID_SIZE) continue;
-      const i = cellIndex(nx, nz);
-      if (city.cells[i].surface !== "river") out.push(i);
+      out.push(cellIndex(nx, nz));
     }
   }
   return out;
@@ -99,19 +100,21 @@ export function buildModel(
   const infiltration = new Float32Array(n);
   const swaleCapacity = new Float32Array(n);
   const height = new Float32Array(n);
-  const river = new Uint8Array(n);
   city.cells.forEach((cell, i) => {
     c[i] = RUNOFF_C[cell.surface];
     infiltration[i] = infiltrationRate(c[i]);
     height[i] = cell.terrainHeight;
-    river[i] = cell.surface === "river" ? 1 : 0;
   });
 
   const upgraded = new Set<string>();
   const tankIds = new Set<string>();
+  const raised = new Uint8Array(n);
   for (const work of interventions) {
     if (work.kind === "culvert") upgraded.add(work.target);
     else if (work.kind === "tank") tankIds.add(work.target);
+    else if (work.kind === "lifeline") {
+      for (const i of lifelineCells(city, work.target)) raised[i] = 1;
+    }
     else {
       const swale = work.kind === "bioswale";
       for (const i of patchCells(city, Number(work.target))) {
@@ -131,7 +134,7 @@ export function buildModel(
   city.nodes.forEach((node, i) => {
     blockage[i] = clampBlockage(blockages[node.id] ?? 0);
     intake[i] = node.intakeCapacity * (1 - blockage[i]);
-    if (node.isOutfall) outflow[i] = OUTFALL_CAPACITY * (1 - blockage[i]);
+    if (node.isOutfall) outflow[i] = OUTFALL_CAPACITY[node.id] * (1 - blockage[i]);
   });
   for (const edge of city.edges) {
     const from = index.get(edge.from)!;
@@ -145,10 +148,10 @@ export function buildModel(
   const order = city.nodes.map((_, i) => i).sort((a, b) => depthOf(b) - depthOf(a));
 
   const nodeCell = city.nodes.map((node) => cellIndex(node.x, node.z));
-  const nodeCells = city.nodes.map((node) => cellsAround(city, node.x, node.z, INTAKE_RADIUS));
+  const nodeCells = city.nodes.map((node) => cellsAround(node.x, node.z, INTAKE_RADIUS));
   const tankNodes = city.nodes.flatMap((node, i) => (tankIds.has(node.id) ? [i] : []));
   const tankCells = tankNodes.map((i) =>
-    cellsAround(city, city.nodes[i].x, city.nodes[i].z, 3),
+    cellsAround(city.nodes[i].x, city.nodes[i].z, 3),
   );
 
   return {
@@ -157,7 +160,6 @@ export function buildModel(
     infiltration,
     swaleCapacity,
     height,
-    river,
     nodeCells,
     nodeCell,
     order,
@@ -167,6 +169,7 @@ export function buildModel(
     blockage,
     tankNodes,
     tankCells,
+    raised,
   };
 }
 
@@ -186,6 +189,7 @@ export function createState(city: City): SimulationState {
 }
 
 const scratch = new Float32Array(GRID_SIZE * GRID_SIZE);
+const head = new Float32Array(GRID_SIZE * GRID_SIZE);
 
 /** Removes up to `want` m³ of ponded water from `cells`, proportionally. Returns m³ taken. */
 function withdraw(depth: Float32Array, cells: number[], want: number, area: number): number {
@@ -205,7 +209,7 @@ export function step(
   rainMmHr: number,
   dt: number = FIXED_DT,
 ): void {
-  const { c, infiltration, height, river, swaleCapacity } = model;
+  const { c, infiltration, height, swaleCapacity } = model;
   const { waterDepth: depth, surfaceFlow, swaleStored, peakDepth, volumes } = state;
   const area = model.city.grid.cellMetres ** 2;
   const rain = Math.max(0, Number.isFinite(rainMmHr) ? rainMmHr : 0);
@@ -213,7 +217,6 @@ export function step(
 
   // 1. Rainfall excess (Rational Method) and infiltration.
   for (let i = 0; i < depth.length; i++) {
-    if (river[i]) continue;
     const added = c[i] * rainDepth;
     depth[i] += added;
     volumes.runoff += added * area;
@@ -234,41 +237,45 @@ export function step(
     volumes.infiltrated += soaked * area;
   }
 
-  // 2. Virtual-pipe transfer on total head to the four neighbours.
+  // 2. Virtual-pipe transfer on total head to the four neighbours. Unrolled: this is the hot loop.
   scratch.fill(0);
   surfaceFlow.fill(0);
-  const out = [0, 0, 0, 0];
-  const to = [0, 0, 0, 0];
+  for (let i = 0; i < head.length; i++) head[i] = height[i] + depth[i];
+  const last = GRID_SIZE - 1;
   for (let z = 0; z < GRID_SIZE; z++) {
     for (let x = 0; x < GRID_SIZE; x++) {
       const i = z * GRID_SIZE + x;
       const d = depth[i];
-      if (river[i] || d < 1e-5) continue;
-      const head = height[i] + d;
-      to[0] = x > 0 ? i - 1 : -1;
-      to[1] = x < GRID_SIZE - 1 ? i + 1 : -1;
-      to[2] = z > 0 ? i - GRID_SIZE : -1;
-      to[3] = z < GRID_SIZE - 1 ? i + GRID_SIZE : -1;
-      let total = 0;
-      for (let k = 0; k < 4; k++) {
-        const j = to[k];
-        const drop = j < 0 ? 0 : head - (height[j] + depth[j]);
-        out[k] = drop > 0 ? drop * FLOW_COEFF : 0;
-        total += out[k];
-      }
+      if (d < 1e-5) continue;
+      const h = head[i];
+      // Water leaves freely across the edge of the map.
+      let west = x > 0 ? h - head[i - 1] : d;
+      let east = x < last ? h - head[i + 1] : d;
+      let north = z > 0 ? h - head[i - GRID_SIZE] : d;
+      let south = z < last ? h - head[i + GRID_SIZE] : d;
+      if (west < 0) west = 0;
+      if (east < 0) east = 0;
+      if (north < 0) north = 0;
+      if (south < 0) south = 0;
+      const total = (west + east + north + south) * FLOW_COEFF;
       if (total <= 0) continue;
       // Damping: a cell never gives away more than it holds, and very thin
       // films move more slowly than deep water.
       const mobile = d * Math.min(1, 0.25 + d * 6);
-      const scale = total > mobile ? mobile / total : 1;
-      for (let k = 0; k < 4; k++) {
-        if (out[k] === 0) continue;
-        const moved = out[k] * scale;
-        scratch[i] -= moved;
-        surfaceFlow[i] += moved;
-        if (river[to[k]]) volumes.discharged += moved * area;
-        else scratch[to[k]] += moved;
-      }
+      const share = total > mobile ? (FLOW_COEFF * mobile) / total : FLOW_COEFF;
+      const moved = Math.min(total, mobile);
+      scratch[i] -= moved;
+      surfaceFlow[i] = moved;
+      let lost = 0;
+      if (x > 0) scratch[i - 1] += west * share;
+      else lost += west;
+      if (x < last) scratch[i + 1] += east * share;
+      else lost += east;
+      if (z > 0) scratch[i - GRID_SIZE] += north * share;
+      else lost += north;
+      if (z < last) scratch[i + GRID_SIZE] += south * share;
+      else lost += south;
+      volumes.discharged += lost * share * area;
     }
   }
   for (let i = 0; i < depth.length; i++) depth[i] = Math.max(0, depth[i] + scratch[i]);
@@ -347,7 +354,7 @@ export function floodedVolume(model: Model, state: SimulationState): number {
   let volume = 0;
   for (let i = 0; i < state.waterDepth.length; i++) {
     const excess = state.waterDepth[i] - 0.05;
-    if (excess > 0 && !model.river[i]) volume += excess * area;
+    if (excess > 0) volume += excess * area;
   }
   return volume;
 }
@@ -369,34 +376,36 @@ export function computeMetrics(
   rainMmHr: number,
 ): Metrics {
   const area = model.city.grid.cellMetres ** 2;
-  let land = 0;
   let flooded = 0;
+  let people = 0;
   let q = 0;
   for (let i = 0; i < state.waterDepth.length; i++) {
-    if (model.river[i]) continue;
-    land++;
-    if (state.waterDepth[i] > FLOOD_DEPTH) flooded++;
+    if (state.waterDepth[i] > FLOOD_DEPTH) {
+      flooded++;
+      people += model.city.cells[i].residents;
+    }
     q += rationalQ(model.c[i], rainMmHr, area);
   }
   let healthy = 0;
   let design = 0;
   model.city.nodes.forEach((node, i) => {
     const edge = model.city.edges.find((e) => e.from === node.id);
-    const base = Math.min(node.intakeCapacity, edge?.maxCapacity ?? OUTFALL_CAPACITY);
+    const base = Math.min(node.intakeCapacity, edge?.maxCapacity ?? OUTFALL_CAPACITY[node.id]);
     design += base;
     healthy += Math.min(node.intakeCapacity * (1 - model.blockage[i]), model.outflow[i]);
     // Upgrades raise conveyance beyond what the gullies alone can deliver.
     if (edge && model.outflow[i] > edge.maxCapacity) healthy += base * 0.4;
   });
-  const capacity = OUTFALL_CAPACITY * (healthy / design);
+  const capacity = TOTAL_OUTFALL * (healthy / design);
   return {
     timeSeconds: state.time,
     runoffCapacityPct: q > 0 ? Math.min(100, (100 * capacity) / q) : 100,
-    floodedAreaPct: (100 * flooded) / land,
+    floodedAreaPct: (100 * flooded) / model.city.cells.length,
     floodedVolume: floodedVolume(model, state),
     overflowLps: state.nodes.reduce((sum, s) => sum + s.surcharge, 0) * 1000,
     peakOverflowLps: state.peakOverflow * 1000,
     rationalPeakQ: q,
     damage: damageEstimate(model, state),
+    peopleAffected: people,
   };
 }
