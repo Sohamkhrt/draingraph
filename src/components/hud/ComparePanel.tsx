@@ -1,0 +1,94 @@
+"use client";
+
+import { RotateCcw, X } from "lucide-react";
+import type { Snapshot } from "@/sim/session";
+import { clock, litres, rupees } from "./format";
+
+/** Centre line and side labels for the split view. */
+export function CompareLabels() {
+  const label = "panel absolute top-1/2 px-3 py-1 text-xs font-bold whitespace-nowrap";
+  return (
+    <div className="absolute inset-y-0 left-1/2">
+      <div className="absolute inset-y-0 -left-px w-0.5 bg-white/90 shadow-lg" />
+      <span className={`${label} right-3 text-rose-300`}>Do nothing</span>
+      <span className={`${label} left-3 text-emerald-300`}>Your plan</span>
+    </div>
+  );
+}
+
+function change(before: number, after: number): string {
+  if (before <= 0) return "–";
+  const pct = Math.round((100 * (after - before)) / before);
+  return pct === 0 ? "0%" : `${pct > 0 ? "+" : "−"}${Math.abs(pct)}%`;
+}
+
+export function CompareCard({
+  data,
+  onReplay,
+  onClose,
+}: {
+  data: Snapshot;
+  /** Omitted while the guided demo is driving. */
+  onReplay?: () => void;
+  onClose?: () => void;
+}) {
+  const { before } = data;
+  const rows: [string, number, number, (v: number) => string][] = [
+    ["Flood water", before.floodedVolume, data.floodedVolume, (v) => `${litres(v)} m³`],
+    ["Flooded area", before.floodedAreaPct, data.floodedAreaPct, (v) => `${v.toFixed(2)}%`],
+    ["Damage (est.)", before.damage, data.damage, rupees],
+  ];
+  const same =
+    data.interventions.length === 0 && data.damagePrevented === 0 &&
+    Math.abs(before.floodedVolume - data.floodedVolume) < 1;
+  return (
+    <section
+      className="panel pointer-events-auto w-full max-w-md p-3 text-xs"
+      aria-label="Before and after"
+    >
+      <header className="flex items-center justify-between text-sm font-bold text-white">
+        <span>
+          Same storm, two cities{" "}
+          <span className="ml-1 text-xs font-normal text-slate-400">{clock(data.timeSeconds)}</span>
+        </span>
+        <span className="flex gap-1">
+          {onReplay && (
+            <button className="chip flex items-center gap-1 font-normal" onClick={onReplay}>
+              <RotateCcw size={12} /> Replay storm
+            </button>
+          )}
+          {onClose && (
+            <button className="p-1" onClick={onClose} aria-label="Close comparison">
+              <X size={14} />
+            </button>
+          )}
+        </span>
+      </header>
+      <table className="mt-2 w-full tabular-nums">
+        <thead>
+          <tr className="text-[11px] text-slate-400">
+            <th className="text-left font-normal" />
+            <th className="text-right font-normal text-rose-300">Do nothing</th>
+            <th className="text-right font-normal text-emerald-300">Your plan</th>
+            <th className="w-14 text-right font-normal">Change</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([label, was, now, format]) => (
+            <tr key={label} className="text-white">
+              <td className="py-0.5 text-slate-300">{label}</td>
+              <td className="text-right">{format(was)}</td>
+              <td className="text-right">{format(now)}</td>
+              <td className="text-right font-bold">{change(was, now)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {same && (
+        <p className="mt-1 text-[11px] text-amber-300">
+          Both sides match so far. Add works or clear drains, then replay the storm.
+        </p>
+      )}
+    </section>
+  );
+}
