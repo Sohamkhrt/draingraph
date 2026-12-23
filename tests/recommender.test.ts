@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { generateCity } from "../src/sim/cityGenerator";
 import { BUDGET, patchCells, spent } from "../src/sim/interventions";
 import { forecastVolume } from "../src/sim/optimizer";
 import { recommendWorks, type BudgetPlan } from "../src/sim/recommender";
 import type { Intervention } from "../src/sim/types";
+import { loadCity } from "../src/sim/ward";
 
-const city = generateCity();
+const city = loadCity();
 
 function recommend(existing: Intervention[], rain: number): BudgetPlan {
   const job = recommendWorks(city, existing, {}, rain);
@@ -19,14 +19,16 @@ function recommend(existing: Intervention[], rain: number): BudgetPlan {
 }
 
 describe("budget planner", () => {
-  it("cuts damage within budget and the forecast matches a fresh run", () => {
-    const tank: Intervention = { kind: "tank", target: "M05", cost: 90_00_000 };
-    const plan = recommend([tank], 70);
+  it("keeps the hospital reachable, stays within budget and matches a fresh run", { timeout: 90_000 }, () => {
+    const tank: Intervention = { kind: "tank", target: "M05", cost: 35_00_00_000 };
+    const plan = recommend([tank], 190);
     const works = [tank, ...plan.works.map((w) => w.work)];
-    expect(plan.works.length).toBeGreaterThan(0);
+    expect(plan.works[0].lifeline).toBe(true);
+    expect(plan.cutBefore).toBeGreaterThan(20);
+    expect(plan.cutAfter).toBe(0);
     expect(spent(works)).toBeLessThanOrEqual(BUDGET);
-    expect(plan.damageAfter).toBeLessThan(plan.damageBefore * 0.5);
-    expect(forecastVolume(city, works, {}, 70)).toBeCloseTo(plan.volumeAfter, 3);
+    expect(plan.damageAfter).toBeLessThan(plan.damageBefore);
+    expect(forecastVolume(city, works, {}, 190)).toBeCloseTo(plan.volumeAfter, 3);
     const saved = plan.works.reduce((s, w) => s + w.damageSaved, 0);
     expect(saved).toBeCloseTo(plan.damageBefore - plan.damageAfter, -1);
     for (const { work } of plan.works) {
@@ -37,6 +39,6 @@ describe("budget planner", () => {
   });
 
   it("recommends nothing when the storm does no damage", () => {
-    expect(recommend([], 20).works).toHaveLength(0);
+    expect(recommend([], 5).works).toHaveLength(0);
   });
 });

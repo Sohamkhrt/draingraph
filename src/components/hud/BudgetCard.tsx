@@ -3,7 +3,7 @@
 import { Lightbulb, X } from "lucide-react";
 import { INTERVENTION_INFO } from "@/sim/interventions";
 import type { BudgetPlan } from "@/sim/recommender";
-import { litres, rupees } from "./format";
+import { rupees } from "./format";
 import { ProgressBar } from "./ProgressBar";
 
 export function BudgetCard({
@@ -41,18 +41,23 @@ export function BudgetCard({
       ) : (
         <>
           <p className="mt-1 text-[11px] text-slate-400">
-            Most damage prevented per rupee, 30 min storm at {plan.rainMmHr} mm/hr
+            Keeps the ambulance route open first, then prevents the most damage per rupee. 1 hour storm
+            at {plan.rainMmHr} mm/hr.
           </p>
           <p className="mt-2 text-slate-200">
-            Damage {rupees(plan.damageBefore)} → <b>{rupees(plan.damageAfter)}</b>, flood water{" "}
-            {litres(plan.volumeBefore)} → <b>{litres(plan.volumeAfter)} m³</b>, for{" "}
-            {rupees(plan.cost)}
+            {plan.cutBefore > 0 && (
+              <>
+                Hospital cut off {plan.cutBefore} → <b>{plan.cutAfter} min</b>.{" "}
+              </>
+            )}
+            Damage {rupees(plan.damageBefore)} → <b>{rupees(plan.damageAfter)}</b>. Cost{" "}
+            {rupees(plan.cost)}.
           </p>
           <button className="chip chip-on mt-2 w-full" onClick={onBuild}>
             Build and compare
           </button>
           <ol className="mt-2 space-y-1">
-            {plan.works.map(({ work, place, damageSaved }) => (
+            {plan.works.map(({ work, place, damageSaved, lifeline }) => (
               <li key={`${work.kind}-${work.target}`} className="rounded-md bg-white/5 px-2 py-1">
                 <div className="flex justify-between gap-2 text-white">
                   <b>{INTERVENTION_INFO[work.kind].label.split(" /")[0]}</b>
@@ -61,7 +66,7 @@ export function BudgetCard({
                 <div className="flex justify-between gap-2 text-[11px] text-slate-400">
                   <span>{place}</span>
                   <span className="whitespace-nowrap text-emerald-300">
-                    saves {rupees(damageSaved)}
+                    {lifeline ? "keeps route open" : `saves ${rupees(damageSaved)}`}
                   </span>
                 </div>
               </li>

@@ -10,8 +10,8 @@ export function WelcomeCard({ onDemo, onExplore }: { onDemo: () => void; onExplo
         <Droplets size={34} className="mx-auto text-sky-300" />
         <h1 className="mt-2 text-2xl font-bold text-white">DrainGraph</h1>
         <p className="mt-2 text-sm text-slate-300">
-          Flood-proof a city ward with ₹5 crore. See where a cloudburst goes, which drains to clear
-          first, and what is worth building.
+          Hindmata, Mumbai. The cloudburst of 26 July 2005 is about to hit, and an ambulance has to
+          reach KEM Hospital. You have ₹130 crore to keep the road open.
         </p>
         <button
           className="chip chip-on mt-5 flex w-full items-center justify-center gap-2 py-2.5 text-sm font-semibold"

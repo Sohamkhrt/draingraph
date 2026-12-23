@@ -2,13 +2,13 @@
 
 import { useMemo, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
-import { OrbitControls } from "@react-three/drei";
+import { OrbitControls, PerformanceMonitor } from "@react-three/drei";
 import type { Group } from "three";
 import { patchCells } from "@/sim/interventions";
 import type { Session } from "@/sim/session";
 import type { Intervention } from "@/sim/types";
 import { Cars } from "./scene/Cars";
-import { Buildings, Flyovers, Lamps, Trains, Trees } from "./scene/CityBlocks";
+import { Buildings, Flyovers, Lamps, Rooftops, Trains, Trees } from "./scene/CityBlocks";
 import { Ground } from "./scene/Ground";
 import { Network } from "./scene/Network";
 import { RenderRig } from "./scene/RenderRig";
@@ -16,6 +16,7 @@ import { Rescue } from "./scene/Rescue";
 import { Storm } from "./scene/Storm";
 import { Water } from "./scene/Water";
 import { HoverTiles, Works } from "./scene/Works";
+import { CameraMove, SHOTS, type Shot } from "./scene/CameraMove";
 import type { Pick, ViewMode } from "./scene/shared";
 
 export interface CitySceneProps {
@@ -29,6 +30,8 @@ export interface CitySceneProps {
   interventions: Intervention[];
   /** Show the do-nothing run beside the live one. */
   comparing: boolean;
+  /** Where the guided demo wants the camera, or null to leave it alone. */
+  shot: Shot | null;
   onPick: (pick: Pick) => void;
   onHover: (pick: Pick | null) => void;
 }
@@ -44,6 +47,7 @@ export default function CityScene({
   ranks,
   interventions,
   comparing,
+  shot,
   onPick,
   onHover,
 }: CitySceneProps) {
@@ -61,21 +65,25 @@ export default function CityScene({
     onHover(pick);
   };
 
+  /** Sharpness ceiling; drops a notch whenever the machine can't keep up. */
+  const [sharpness, setSharpness] = useState(1.5);
   const dressed = view === "standard";
 
   return (
     <Canvas
-      dpr={[1, 1.5]}
+      dpr={[Math.min(1, sharpness), sharpness]}
       gl={{ powerPreference: "high-performance" }}
-      camera={{ position: [-13.5, 8.2, 19], fov: 40, near: 0.3, far: 320 }}
+      camera={{ position: SHOTS.route.eye, fov: 40, near: 0.3, far: 320 }}
       style={{ cursor: target === "none" ? "grab" : "crosshair" }}
     >
+      <PerformanceMonitor onDecline={() => setSharpness((s) => Math.max(0.7, s - 0.25))} />
       <Storm session={session} view={view} />
       <Ground city={city} view={view} onPick={onPick} onHover={hover} />
       <Buildings city={city} view={view} />
       <Flyovers city={city} />
       {dressed && (
         <>
+          <Rooftops city={city} />
           <Trains city={city} />
           <Trees city={city} />
           <Lamps city={city} />
@@ -129,8 +137,9 @@ export default function CityScene({
         minDistance={5}
         maxDistance={95}
         maxPolarAngle={Math.PI * 0.47}
-        target={[-3, 0.8, 1.5]}
+        target={SHOTS.route.look}
       />
+      <CameraMove shot={shot} />
     </Canvas>
   );
 }

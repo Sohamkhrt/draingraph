@@ -29,28 +29,38 @@ export const INTERVENTION_INFO: Record<
     label: "Box Culvert Upgrade",
     cost: 13_00_00_000,
     target: "edge",
-    blurb: "Doubles the capacity of one pipe run.",
+    blurb: "Doubles one pipe run. Widening upstream pipes can send water to the low spot faster.",
   },
   lifeline: {
     label: "Raised Lifeline Road",
     cost: 20_00_00_000,
     target: "node",
-    blurb: "Lifts 140 m of road above the flood so ambulances can pass. Doesn't drain water.",
+    blurb: "Lifts 180 m of road above the flood so ambulances can pass. Doesn't drain water.",
   },
 };
 
-const LIFELINE_RADIUS = 3;
+/** Cells either way: neighbouring sections on Dr Ambedkar Road just meet. */
+const LIFELINE_RADIUS = 4;
 
-/** Road cells lifted by a raised road at `nodeId`: about 140 m of carriageway. */
+const carriageways = new WeakMap<City, Set<number>>();
+/** Every cell a street runs through, including those mostly covered by something else. */
+function streetCells(city: City): Set<number> {
+  let set = carriageways.get(city);
+  if (!set) carriageways.set(city, (set = new Set(city.streets.flatMap((s) => s.cells))));
+  return set;
+}
+
+/** Road cells lifted by a raised road at `nodeId`: about 180 m of carriageway. */
 export function lifelineCells(city: City, nodeId: string): number[] {
   const node = city.nodes.find((n) => n.id === nodeId);
   if (!node) return [];
+  const streets = streetCells(city);
   const out: number[] = [];
   for (let z = node.z - LIFELINE_RADIUS; z <= node.z + LIFELINE_RADIUS; z++) {
     for (let x = node.x - LIFELINE_RADIUS; x <= node.x + LIFELINE_RADIUS; x++) {
       if (x < 0 || z < 0 || x >= GRID_SIZE || z >= GRID_SIZE) continue;
       const i = cellIndex(x, z);
-      if (city.cells[i].surface === "road") out.push(i);
+      if (streets.has(i)) out.push(i);
     }
   }
   return out;

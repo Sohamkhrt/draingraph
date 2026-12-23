@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import {
+  Ambulance,
   Box,
   Building2,
   Columns2,
@@ -34,6 +36,7 @@ import { DemoCard, WelcomeCard } from "./hud/DemoCards";
 import { InfoPanel } from "./hud/InfoPanel";
 import { litres, rupees } from "./hud/format";
 import { ProgressBar } from "./hud/ProgressBar";
+import { SourcesCard } from "./hud/SourcesCard";
 import type { ViewMode } from "./scene/shared";
 import type { DemoView } from "./useGuidedDemo";
 
@@ -103,6 +106,7 @@ const TOOLS: { id: InterventionKind; icon: typeof Box }[] = [
   { id: "bioswale", icon: Sprout },
   { id: "tank", icon: Container },
   { id: "culvert", icon: Box },
+  { id: "lifeline", icon: Ambulance },
 ];
 
 const PRESETS = [
@@ -136,6 +140,7 @@ export default function GameHUD(props: HudProps) {
   const { data, mode, view, tool, rain, playing, speed, hint, notice, selected, plan, progress } =
     props;
   const { budgetPlan, budgetProgress, comparing, demo } = props;
+  const [sources, setSources] = useState(false);
   const budgetCard = (budgetPlan || budgetProgress !== null) && (
     <BudgetCard
       plan={budgetPlan}
@@ -151,17 +156,20 @@ export default function GameHUD(props: HudProps) {
       {comparing && <CompareLabels />}
 
       <div className="absolute left-2 top-2 max-h-[calc(100%-13rem)] overflow-y-auto sm:left-3 sm:top-3">
-        {!comparing && <InfoPanel data={data} view={view} />}
+        {!comparing && (
+          <InfoPanel data={data} view={view} storm={props.storm} onSources={() => setSources(true)} />
+        )}
       </div>
 
       <div
         className={`absolute inset-x-2 flex flex-col items-center gap-2 md:top-3 ${
-          comparing ? "top-2" : "top-16 md:left-80 lg:right-80"
+          comparing ? "top-2" : "top-2 max-md:items-end md:left-80 lg:right-80"
         }`}
       >
         {comparing ? (
           <CompareCard
             data={data}
+            storm={props.storm}
             onReplay={demo ? undefined : props.onReset}
             onClose={demo ? undefined : () => props.onComparing(false)}
           />
@@ -171,7 +179,10 @@ export default function GameHUD(props: HudProps) {
               className="panel pointer-events-auto flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
               onClick={props.onDemo}
             >
-              <PlayCircle size={15} className="text-sky-300" /> Guided demo
+              <PlayCircle size={15} className="text-sky-300" />
+              <span>
+                <span className="max-md:hidden">Guided</span> <span className="max-md:capitalize">demo</span>
+              </span>
             </button>
           )
         )}
@@ -234,6 +245,7 @@ export default function GameHUD(props: HudProps) {
         </div>
       )}
       {props.welcome && <WelcomeCard onDemo={props.onDemo} onExplore={props.onExplore} />}
+      {sources && <SourcesCard onClose={() => setSources(false)} />}
 
       <div
         className={`absolute inset-x-0 bottom-2 flex-col items-center gap-2 px-2 lg:flex-row lg:items-end ${
@@ -392,7 +404,7 @@ function DispatchCard({ plan, progress, data, onDispatch, onClosePlan }: HudProp
       ) : (
         <>
           <p className="mt-1 text-[11px] text-slate-400">
-            30 min design storm at {plan.rainMmHr} mm/hr
+            1 hour storm at {plan.rainMmHr} mm/hr
           </p>
           <ol className="mt-2 space-y-1">
             {plan.items.map((item, i) => (

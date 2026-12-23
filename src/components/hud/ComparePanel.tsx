@@ -1,8 +1,8 @@
 "use client";
 
 import { RotateCcw, X } from "lucide-react";
-import type { Snapshot } from "@/sim/session";
-import { clock, litres, rupees } from "./format";
+import type { Snapshot, Storm } from "@/sim/session";
+import { litres, minutes, rupees, stormClock } from "./format";
 
 /** Centre line and side labels for the split view. */
 export function CompareLabels() {
@@ -24,18 +24,22 @@ function change(before: number, after: number): string {
 
 export function CompareCard({
   data,
+  storm,
   onReplay,
   onClose,
 }: {
   data: Snapshot;
+  storm: Storm;
   /** Omitted while the guided demo is driving. */
   onReplay?: () => void;
   onClose?: () => void;
 }) {
   const { before } = data;
   const rows: [string, number, number, (v: number) => string][] = [
+    ["Hospital cut off", before.access.cutSeconds, data.access.cutSeconds, minutes],
+    ["Vehicles stranded", before.vehiclesStranded, data.vehiclesStranded, String],
+    ["People affected", before.peopleAffected, data.peopleAffected, litres],
     ["Flood water", before.floodedVolume, data.floodedVolume, (v) => `${litres(v)} m³`],
-    ["Flooded area", before.floodedAreaPct, data.floodedAreaPct, (v) => `${v.toFixed(2)}%`],
     ["Damage (est.)", before.damage, data.damage, rupees],
   ];
   const same =
@@ -48,8 +52,8 @@ export function CompareCard({
     >
       <header className="flex items-center justify-between text-sm font-bold text-white">
         <span>
-          Same storm, two cities{" "}
-          <span className="ml-1 text-xs font-normal text-slate-400">{clock(data.timeSeconds)}</span>
+          Same storm, two futures{" "}
+          <span className="ml-1 text-xs font-normal text-slate-400">{stormClock(data.timeSeconds, storm)}</span>
         </span>
         <span className="flex gap-1">
           {onReplay && (

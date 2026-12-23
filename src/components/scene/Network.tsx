@@ -35,7 +35,8 @@ export function Network(props: Props) {
     [session],
   );
   return (
-    <group>
+    // Pipes lie below the street, so the mirror would show them through the water.
+    <group userData={{ noMirror: true }}>
       {session.city.edges.map((edge) => (
         <Pipe
           key={edge.id}
@@ -176,7 +177,7 @@ function Manhole({
     head.current?.color.set(colour);
     disc.current?.color.set(markers || xray ? colour : "#23272e");
     if (geyser.current) {
-      geyser.current.visible = state.surcharge > 0.05;
+      geyser.current.visible = xray && state.surcharge > 0.05;
       const s = 0.8 + 0.25 * Math.sin(clock.elapsedTime * 8 + index);
       geyser.current.scale.set(s, Math.min(2, 0.4 + state.surcharge / 3) * s, s);
     }

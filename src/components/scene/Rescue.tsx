@@ -16,12 +16,13 @@ const PACE = 62;
 export function Label({
   text,
   position,
-  size = 1.5,
+  size = 0.026,
   colour,
   background,
 }: {
   text: string;
   position: [number, number, number];
+  /** Height as a share of the view, whatever the distance. */
   size?: number;
   colour?: string;
   background?: string;
@@ -36,7 +37,7 @@ export function Label({
       raycast={() => null}
       userData={{ noMirror: true }}
     >
-      <spriteMaterial map={texture} depthTest={false} transparent fog={false} />
+      <spriteMaterial map={texture} depthTest={false} transparent fog={false} sizeAttenuation={false} />
     </sprite>
   );
 }
@@ -59,6 +60,7 @@ export function Rescue({ session, layer }: { session: Session; layer: Layer }) {
   const line = useRef<THREE.Mesh>(null);
   const paint = useRef<THREE.MeshBasicMaterial>(null);
   const cross = useRef<THREE.Group>(null);
+  const patient = useRef<THREE.Group>(null);
   const progress = useRef({ route: null as Route | null, raised: null as Uint8Array | null, d: 0 });
 
   const at = (x: number, z: number, lift = 0): [number, number, number] => [
@@ -102,6 +104,7 @@ export function Rescue({ session, layer }: { session: Session; layer: Layer }) {
     paint.current!.opacity = open ? 0.8 : 0.5 + 0.3 * Math.sin(clock.elapsedTime * 4);
 
     cross.current!.visible = !open;
+    patient.current!.visible = open;
     if (!open) {
       const stop = pointAlong(route.points, Math.min(limit + 14, route.metres));
       cross.current!.position.set(...at(stop.x, stop.z, 0.9 + state.waterDepth[cellAt(stop.x, stop.z)] * Y_SCALE));
@@ -138,10 +141,12 @@ export function Rescue({ session, layer }: { session: Session; layer: Layer }) {
         </sprite>
       </group>
       <group ref={cross} visible={false}>
-        <Label text="✕ Road under water" position={[0, 0.5, 0]} size={0.8} background="rgba(200,24,24,0.95)" />
+        <Label text="✕ Road under water" position={[0, 0.5, 0]} background="rgba(200,24,24,0.95)" />
       </group>
-      <Label text="Patient" position={at(PATIENT.x, PATIENT.z - 30, 2)} size={0.8} background="rgba(180,83,9,0.95)" />
-      <Label text="✚ KEM Hospital" position={at(HOSPITAL.x + 20, HOSPITAL.z + 30, 3)} size={0.95} background="rgba(5,122,85,0.95)" />
+      <group ref={patient}>
+        <Label text="Patient" position={at(PATIENT.x, PATIENT.z - 30, 2)} background="rgba(180,83,9,0.95)" />
+      </group>
+      <Label text="✚ KEM Hospital" position={at(HOSPITAL.x + 20, HOSPITAL.z + 30, 3)} background="rgba(5,122,85,0.95)" />
     </group>
   );
 }

@@ -192,3 +192,25 @@ export function glowTexture(): THREE.Texture {
   glow = new THREE.CanvasTexture(canvas);
   return glow;
 }
+
+let deck: THREE.Texture | null = null;
+/** Wet asphalt with kerbs and a dashed centre line. `u` runs across, `v` along in metres. */
+export function deckTexture(): THREE.Texture {
+  if (deck) return deck;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 64;
+  const c = canvas.getContext("2d")!;
+  c.fillStyle = "#50555d";
+  c.fillRect(0, 0, 64, 64);
+  c.fillStyle = "#a9a598";
+  c.fillRect(0, 0, 4, 64);
+  c.fillRect(60, 0, 4, 64);
+  c.fillStyle = "#e4dfcf";
+  c.fillRect(30, 0, 3, 30);
+  deck = new THREE.CanvasTexture(canvas);
+  deck.wrapT = THREE.RepeatWrapping;
+  deck.repeat.set(1, 1 / 12);
+  deck.colorSpace = THREE.SRGBColorSpace;
+  deck.anisotropy = 8;
+  return deck;
+}

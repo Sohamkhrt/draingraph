@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import GameHUD, { type GameMode } from "@/components/GameHUD";
+import type { Shot } from "@/components/scene/CameraMove";
 import type { Pick, ViewMode } from "@/components/scene/shared";
 import { useGuidedDemo, type Controls, type Stage } from "@/components/useGuidedDemo";
 import { seededRandom } from "@/sim/ward";
@@ -12,7 +13,7 @@ import type { DispatchPlan } from "@/sim/optimizer";
 import { startPlanner, type PlannerRequest } from "@/sim/plannerClient";
 import type { BudgetPlan } from "@/sim/recommender";
 import { JULY_2005, Session, type Storm } from "@/sim/session";
-import type { Blockages, InterventionKind } from "@/sim/types";
+import type { Blockages, InterventionKind, Surface } from "@/sim/types";
 
 const CityScene = dynamic(() => import("@/components/CityScene"), {
   ssr: false,
@@ -20,6 +21,15 @@ const CityScene = dynamic(() => import("@/components/CityScene"), {
 });
 
 const HUD_INTERVAL_MS = 200;
+
+const SURFACE_NAMES: Record<Surface, string> = {
+  park: "Park",
+  residential: "Homes",
+  commercial: "Shops and offices",
+  road: "Road",
+  rail: "Railway",
+  open: "Open ground",
+};
 
 function describe(session: Session, pick: Pick | null): string {
   if (!pick) return "";
@@ -36,7 +46,7 @@ function describe(session: Session, pick: Pick | null): string {
     return `Pipe ${edge.from} → ${edge.to}: design ${edge.maxCapacity} m³/s`;
   }
   const cell = session.city.cells[pick.index];
-  return `${cell.surface} · C=${RUNOFF_C[cell.surface]} · ground ${cell.terrainHeight.toFixed(
+  return `${SURFACE_NAMES[cell.surface]} · C=${RUNOFF_C[cell.surface]} · ground ${cell.terrainHeight.toFixed(
     1,
   )} m · water ${(session.state.waterDepth[pick.index] * 100).toFixed(0)} cm`;
 }
@@ -60,6 +70,7 @@ export default function Home() {
   const [budgetPlan, setBudgetPlan] = useState<BudgetPlan | null>(null);
   const [budgetProgress, setBudgetProgress] = useState<number | null>(null);
   const [comparing, setComparing] = useState(false);
+  const [shot, setShot] = useState<Shot | null>(null);
   const [welcome, setWelcome] = useState(true);
   /** Abandons a planner run that is no longer wanted. */
   const cancelJob = useRef<() => void>(() => {});
@@ -115,6 +126,7 @@ export default function Home() {
       setView(stage.view);
       setComparing(stage.compare);
       setPlan(stage.plan);
+      setShot(stage.shot);
       setSelected(null);
     },
     [discardPlan],
@@ -201,8 +213,8 @@ export default function Home() {
       const rand = seededRandom(siltSeed.current++);
       const map: Blockages = {};
       const candidates = session.city.nodes.filter((n) => !n.isOutfall);
-      // Always choke the low junction so the stress test has something to find.
-      map.M08 = 0.6 + Math.round(rand() * 6) * 0.05;
+      // Always choke the low point so the stress test has something to find.
+      map.M06 = 0.6 + Math.round(rand() * 6) * 0.05;
       while (Object.keys(map).length < 7) {
         const node = candidates[Math.floor(rand() * candidates.length)];
         map[node.id] ??= 0.3 + Math.round(rand() * 12) * 0.05;
@@ -229,8 +241,9 @@ export default function Home() {
         session={session}
         view={view}
         target={target}
-        showMarkers={mode === "operate" || (tool === "tank" && !demo)}
+        showMarkers={mode === "operate" || (INTERVENTION_INFO[tool].target === "node" && !demo)}
         comparing={comparing}
+        shot={shot}
         selectedNode={selected}
         ranks={ranks}
         interventions={data.interventions}

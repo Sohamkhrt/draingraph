@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "DrainGraph · Urban Drainage & Flood Planning Simulator",
   description:
-    "Plan drainage works and run monsoon stress tests on a 3D city ward. Runs entirely in your browser.",
+    "Mumbai’s 2005 cloudburst hits Hindmata in 3D. Find which drains to clear and what to build so an ambulance can still reach KEM Hospital.",
 };
 
 export const viewport: Viewport = { themeColor: "#0f172a" };

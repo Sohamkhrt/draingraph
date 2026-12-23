@@ -65,7 +65,7 @@ export interface Impact extends Metrics {
 export interface Sample {
   minute: number;
   rain: number;
-  overflow: number;
+  people: number;
 }
 
 export interface Snapshot extends Impact {
@@ -211,11 +211,10 @@ export class Session {
       if (run.state.time % ACCESS_SECONDS === 0) this.updateAccess(run, ACCESS_SECONDS);
     }
     if (this.state.time % SAMPLE_SECONDS === 0) {
-      const overflow = this.state.nodes.reduce((sum, n) => sum + n.surcharge, 0) * 1000;
       this.history.push({
         minute: this.state.time / 60,
         rain,
-        overflow: Math.round(overflow),
+        people: Math.round(computeMetrics(this.live.model, this.state, rain).peopleAffected),
       });
       if (this.history.length > HISTORY_LIMIT) this.history.shift();
     }

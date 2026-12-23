@@ -9,6 +9,7 @@ import { lampPositions } from "./Ground";
 import { scene } from "./sceneData";
 import {
   BUILDING_SCALE,
+  deckTexture,
   glowTexture,
   groundAt,
   pointAlong,
@@ -105,8 +106,10 @@ function buildingMaterial() {
         `#include <color_fragment>
         vec3 windowGlow = vec3(0.0);
         if (vFacade.w > 0.0) {
+          // Interpolation wobbles the seed enough to make windows sparkle, so snap it.
+          float seed = floor(vFacade.z * 1024.0 + 0.5) / 1024.0;
           // Rain streaks and grime, darker toward the street.
-          float streak = hash(vec2(floor(vFacade.x * 1.3), vFacade.z * 91.0));
+          float streak = hash(vec2(floor(vFacade.x * 1.3), seed * 91.0));
           diffuseColor.rgb *= 0.72 + 0.2 * smoothstep(0.0, 14.0, vFacade.y) + 0.12 * streak;
           if (vFacade.w > 1.0) {
             vec2 grid = vec2(vFacade.x / 3.1, vFacade.y / 3.2);
@@ -114,14 +117,14 @@ function buildingMaterial() {
             vec2 f = fract(grid);
             vec2 px = fwidth(grid);
             // Windows melt into an average glow once they are smaller than a pixel.
-            float far = smoothstep(0.35, 0.9, max(px.x, px.y));
+            float far = smoothstep(0.22, 0.6, max(px.x, px.y));
             float pane = smoothstep(0.2 - px.x, 0.2 + px.x, f.x) * smoothstep(0.8 + px.x, 0.8 - px.x, f.x)
               * smoothstep(0.3 - px.y, 0.3 + px.y, f.y) * smoothstep(0.8 + px.y, 0.8 - px.y, f.y);
-            float r = hash(id + vFacade.z * 517.0);
-            float share = 0.2 + 0.3 * fract(vFacade.z * 7.0);
+            float r = hash(id + seed * 517.0);
+            float share = 0.2 + 0.3 * fract(seed * 7.0);
             float on = step(r, share);
             vec3 warm = mix(vec3(1.0, 0.62, 0.26), vec3(0.8, 0.92, 1.0), step(0.72, fract(r * 57.0)));
-            float shop = step(vFacade.y, 3.2) * step(0.45, fract(vFacade.z * 13.0));
+            float shop = step(vFacade.y, 3.2) * step(0.45, fract(seed * 13.0));
             float light = mix(pane * max(on, shop), 0.3 * share, far);
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.09, 0.12), pane * (1.0 - far) * 0.8);
             windowGlow = warm * light * uLit * (0.55 + 0.6 * fract(r * 31.0) + 0.5 * shop);
@@ -149,6 +152,57 @@ export function Buildings({ city, view }: { city: City; view: ViewMode }) {
   }, [material, view]);
   // Clicks go to the ground, so tall blocks never swallow them.
   return <mesh geometry={geometry} material={material} raycast={() => null} />;
+}
+
+/** Black plastic water tanks and stairheads: no Mumbai roof is without them. */
+export function Rooftops({ city }: { city: City }) {
+  const { tanks, heads } = useMemo(() => {
+    const rand = seededRandom(77);
+    const tanks: [number, number, number][] = [];
+    const heads: [number, number, number][] = [];
+    for (const b of scene.buildings) {
+      if (b[0] < 8) continue;
+      const ring: [number, number][] = [];
+      let base = Infinity;
+      for (let i = 1; i < b.length; i += 2) {
+        ring.push([b[i], b[i + 1]]);
+        base = Math.min(base, groundAt(city, b[i] * UNIT, b[i + 1] * UNIT));
+      }
+      const top = base + b[0] * BUILDING_SCALE;
+      const cx = ring.reduce((s, p) => s + p[0], 0) / ring.length;
+      const cz = ring.reduce((s, p) => s + p[1], 0) / ring.length;
+      if (!insidePolygon(cx, cz, ring)) continue;
+      heads.push([cx * UNIT, top, cz * UNIT]);
+      for (let k = 0; k < 3; k++) {
+        const [px, pz] = ring[Math.floor(rand() * ring.length)];
+        const x = cx + (px - cx) * 0.6;
+        const z = cz + (pz - cz) * 0.6;
+        if (Math.hypot(x - cx, z - cz) > 4 && insidePolygon(x, z, ring)) tanks.push([x * UNIT, top, z * UNIT]);
+      }
+    }
+    return { tanks, heads };
+  }, [city]);
+  const tank = useRef<THREE.InstancedMesh>(null);
+  const head = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const m = new THREE.Matrix4();
+    tanks.forEach(([x, y, z], i) => tank.current!.setMatrixAt(i, m.setPosition(x, y + 0.07, z)));
+    heads.forEach(([x, y, z], i) => head.current!.setMatrixAt(i, m.setPosition(x, y + 0.09, z)));
+    tank.current!.instanceMatrix.needsUpdate = true;
+    head.current!.instanceMatrix.needsUpdate = true;
+  }, [tanks, heads]);
+  return (
+    <group userData={{ noMirror: true }}>
+      <instancedMesh ref={tank} args={[undefined, undefined, tanks.length]} frustumCulled={false} raycast={() => null}>
+        <cylinderGeometry args={[0.06, 0.065, 0.14, 7]} />
+        <meshLambertMaterial color="#17191c" />
+      </instancedMesh>
+      <instancedMesh ref={head} args={[undefined, undefined, heads.length]} frustumCulled={false} raycast={() => null}>
+        <boxGeometry args={[0.2, 0.18, 0.26]} />
+        <meshLambertMaterial color="#8d887e" />
+      </instancedMesh>
+    </group>
+  );
 }
 
 /** Height above the street of an elevated deck, ramping down at its open ends. */
@@ -202,7 +256,7 @@ export function Flyovers({ city }: { city: City }) {
       {decks.map((g, i) => (
         <group key={i}>
           <mesh geometry={g} raycast={() => null}>
-            <meshLambertMaterial color="#565a60" side={THREE.DoubleSide} />
+            <meshLambertMaterial map={deckTexture()} side={THREE.DoubleSide} />
           </mesh>
           <mesh geometry={g} position={[0, -0.05, 0]} scale={[1, 1, 1]} raycast={() => null}>
             <meshLambertMaterial color="#77736b" side={THREE.DoubleSide} />

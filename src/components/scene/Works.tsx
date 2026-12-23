@@ -6,11 +6,11 @@ import * as THREE from "three";
 import { patchCells } from "@/sim/interventions";
 import type { City, Intervention } from "@/sim/types";
 import { MAJOR } from "./sceneData";
-import { groundAt, groundY, ribbon, UNIT, worldX, worldZ } from "./shared";
+import { deckTexture, groundAt, groundY, ribbon, UNIT, worldX, worldZ } from "./shared";
 
 /** Drawn height of a raised road above the street, world units. */
 export const RAISED_LIFT = 0.42;
-const REACH = 72; // metres either side of the manhole
+const REACH = 92; // metres either side of the manhole
 
 function Patch({ city, centre, swale }: { city: City; centre: number; swale: boolean }) {
   const cells = patchCells(city, centre).map((i) => city.cells[i]);
@@ -49,8 +49,8 @@ function RaisedRoad({ city, nodeId }: { city: City; nodeId: string }) {
       .flatMap((s) => {
         const up = (extra: number) => (wx: number, wz: number) => groundAt(city, wx, wz) + RAISED_LIFT + extra;
         return [
-          { geometry: ribbon(s.points, 13, up(-0.03)), colour: "#35e0ff" },
-          { geometry: ribbon(s.points, 11.5, up(0)), colour: "#454b55" },
+          { geometry: ribbon(s.points, 14, up(-0.03)), colour: "#35e0ff", map: null },
+          { geometry: ribbon(s.points, 11.5, up(0)), colour: "#ffffff", map: deckTexture() },
         ];
       });
   }, [city, nodeId]);
@@ -59,7 +59,7 @@ function RaisedRoad({ city, nodeId }: { city: City; nodeId: string }) {
     <group>
       {parts.map((p, i) => (
         <mesh key={i} geometry={p.geometry} renderOrder={2} raycast={() => null}>
-          <meshBasicMaterial color={p.colour} side={THREE.DoubleSide} />
+          <meshBasicMaterial color={p.colour} map={p.map} side={THREE.DoubleSide} />
         </mesh>
       ))}
     </group>
@@ -68,7 +68,8 @@ function RaisedRoad({ city, nodeId }: { city: City; nodeId: string }) {
 
 export function Works({ city, works }: { city: City; works: Intervention[] }) {
   return (
-    <group>
+    // The mirror image is shared by both sides of the split view, so works stay out of it.
+    <group userData={{ noMirror: true }}>
       {works.map((w) =>
         w.kind === "lifeline" ? (
           <RaisedRoad key={`${w.kind}-${w.target}`} city={city} nodeId={w.target} />

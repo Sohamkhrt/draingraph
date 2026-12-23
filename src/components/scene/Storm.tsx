@@ -45,7 +45,7 @@ const skyFragment = /* glsl */ `
     float cloud = fbm(plane * 0.9 + uTime * 0.012 + fbm(plane * 1.7 - uTime * 0.008));
     vec3 colour = mix(vec3(0.045, 0.06, 0.085), vec3(0.27, 0.31, 0.36), smoothstep(0.25, 0.85, cloud));
     colour *= 1.0 - 0.3 * uRain;
-    colour = mix(uHaze, colour, smoothstep(0.0, 0.3, d.y));
+    colour = mix(uHaze, colour, smoothstep(0.0, 0.16, d.y));
     float near = pow(max(dot(d, uBolt), 0.0), 5.0);
     colour += vec3(0.62, 0.7, 1.0) * uFlash * (0.16 + 0.9 * near) * (0.4 + cloud);
     gl_FragColor = vec4(colour, 1.0);
@@ -84,7 +84,7 @@ const rainFragment = /* glsl */ `
 
 function boltGeometry(seed: number): { geometry: THREE.BufferGeometry; direction: THREE.Vector3 } {
   const rand = seededRandom(seed);
-  const angle = -Math.PI / 2 + (rand() - 0.5) * 2.2;
+  const angle = Math.PI / 2 + (rand() - 0.5) * 2.2;
   const far = new THREE.Vector3(Math.cos(angle) * 95, 0, Math.sin(angle) * 95);
   const points: number[] = [];
   const branch = (from: THREE.Vector3, steps: number, spread: number, main: boolean) => {
