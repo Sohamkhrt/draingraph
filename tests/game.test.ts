@@ -13,7 +13,6 @@ const work = (kind: InterventionKind, target: string): Intervention => ({
   cost: INTERVENTION_INFO[kind].cost,
 });
 const TANKS = ["M05", "M06", "M07"].map((id) => work("tank", id));
-const MIXED = [...TANKS.slice(0, 2), work("culvert", "M07-M08"), work("bioswale", "3715"), work("bioswale", "4126")];
 
 /** Plays a whole storm, clearing every clogged drain if asked. */
 function play(session: Session, clear: boolean) {
@@ -62,11 +61,31 @@ describe("a round", () => {
   it.each(["ward-a", "ward-b"] as ScenarioId[])("lets a good plan earn three stars in %s", (id) => {
     const session = new Session();
     session.reset(id);
-    const plan = id === "ward-a" ? MIXED : TILE_SITES.map((t) => work("bioswale", t));
-    session.setWorks(plan);
+    session.setWorks(TILE_SITES.map((t) => work("bioswale", t)));
     const data = play(session, true);
     expect(data.budgetRemaining).toBeGreaterThanOrEqual(0);
     expect(score(data, id).stars).toBe(3);
+  });
+
+  it("backs the pipe readout: in the big storm, pipes help far less than rain gardens", () => {
+    const run = (works: Intervention[]) => {
+      const session = new Session();
+      session.reset("ward-b");
+      session.setWorks(works);
+      session.playing = true;
+      let belowWasFull = false;
+      while (!session.done) {
+        session.tick();
+        for (const event of session.takeAlerts()) session.dispatch(event.nodeId);
+        if (session.state.time === 45 * 60) belowWasFull = session.fullPipes("live").includes("M08-M09");
+      }
+      return { cut: score(session.snapshot(), "ward-b").cutPct, belowWasFull };
+    };
+    // Four coins each.
+    const pipes = run([work("culvert", "M05-M06"), work("culvert", "M07-M08")]);
+    const gardens = run(TILE_SITES.slice(0, 4).map((t) => work("bioswale", t)));
+    expect(pipes.belowWasFull).toBe(true);
+    expect(pipes.cut).toBeLessThan(gardens.cut / 2);
   });
 
   it("advises only work that is affordable and actually helps", () => {

@@ -183,6 +183,14 @@ export default function Home() {
             <p className="min-h-14 text-xl leading-snug" aria-live="assertive">
               {clogged.length ? "A drain is clogged! Tap the red scribble to clear it." : "Watch where the water goes."}
             </p>
+            <div className="border-t-2 border-dashed border-slate-400 pt-2 leading-snug">
+              <p className="text-xl text-[#c8362f]">
+                Pipes full: {data.fullPipes.length} of {session.city.edges.length}
+              </p>
+              <p>
+                The drains carry about 25 mm of rain an hour. This storm brings up to {session.scenario.peak}.
+              </p>
+            </div>
           </>
         )}
 
@@ -195,6 +203,12 @@ export default function Home() {
             <p className="text-2xl leading-tight">
               {cutPct > 0 ? `Your plan cut the flood by ${cutPct}%.` : "The flood was as bad as with nothing built."}
             </p>
+            {!first && (
+              <p className="leading-snug">
+                In a storm this big the drains further down fill up too, so bigger pipes help far less than soaking
+                water up or storing it.
+              </p>
+            )}
             {advice && (
               <p className="leading-snug">
                 Tip: a {INTERVENTION_INFO[advice.work.kind].label.toLowerCase()} {advice.place} would cut {advice.extraPct}% more.

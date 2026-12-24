@@ -214,6 +214,17 @@ export function drawWork(c: Ctx, view: View, city: City, work: Intervention) {
   }
 }
 
+/** Red dashes along a pipe that can't take any more. */
+export function drawFullPipe(c: Ctx, view: View, city: City, edgeId: string) {
+  const [a, b] = edgeId.split("-").map((id) => nodeAt(view, city, id));
+  c.strokeStyle = COLOURS.alert;
+  c.lineWidth = 4;
+  c.setLineDash([9, 7]);
+  pen(5).path(c, [a, b], 2);
+  c.stroke();
+  c.setLineDash([]);
+}
+
 /** A red scribble round a choked drain. */
 export function drawClog(c: Ctx, view: View, city: City, nodeId: string, time: number) {
   const [x, y] = nodeAt(view, city, nodeId);

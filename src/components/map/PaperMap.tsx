@@ -6,7 +6,7 @@ import { sitesFor } from "@/sim/game";
 import { INTERVENTION_INFO } from "@/sim/interventions";
 import type { Layer, Session } from "@/sim/session";
 import type { Intervention, InterventionKind } from "@/sim/types";
-import { COLOURS, drawCity, drawClog, drawLabels, drawRain, drawWater, drawWork, fit, siteAt, type View } from "./draw";
+import { COLOURS, drawCity, drawClog, drawFullPipe, drawLabels, drawRain, drawWater, drawWork, fit, siteAt, type View } from "./draw";
 
 /** Names for screen readers and the hover tooltip. */
 function siteName(session: Session, target: string): string {
@@ -92,6 +92,7 @@ export function PaperMap({
       c.setTransform(ratio, 0, 0, ratio, 0, 0);
       drawWater(c, view, wash, run.state.waterDepth);
       for (const work of run.works) drawWork(c, view, session.city, work);
+      for (const id of session.fullPipes(layer)) drawFullPipe(c, view, session.city, id);
       if (lettered) c.drawImage(labels, 0, 0, view.width, view.height);
       for (const [id, choke] of Object.entries(run.blockages)) {
         if (choke > 0) drawClog(c, view, session.city, id, time);

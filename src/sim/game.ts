@@ -29,7 +29,7 @@ export const SCENARIOS: Record<ScenarioId, Scenario> = {
   "ward-a": {
     id: "ward-a",
     name: "Heavy rain",
-    starCuts: [20, 40, 55],
+    starCuts: [30, 48, 60],
     peak: 65,
     events: [
       { at: 22, nodeId: "M05" },
@@ -39,7 +39,7 @@ export const SCENARIOS: Record<ScenarioId, Scenario> = {
   "ward-b": {
     id: "ward-b",
     name: "Once-in-100-years rain",
-    starCuts: [20, 35, 45],
+    starCuts: [25, 40, 50],
     peak: 95,
     events: [
       { at: 22, nodeId: "M06" },

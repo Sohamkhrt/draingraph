@@ -27,6 +27,8 @@ export interface Snapshot extends Metrics, Result {
   interventions: Intervention[];
   blockages: Blockages;
   peakAreaPct: number;
+  /** Pipes being asked to carry at least all they can, by edge id. */
+  fullPipes: string[];
   done: boolean;
 }
 
@@ -174,6 +176,12 @@ export class Session {
     return { state, blockages, works: which === "live" ? this.interventions : [] };
   }
 
+  fullPipes(which: Layer): string[] {
+    const { nodes } = this.layer(which).state;
+    const index = new Map(this.city.nodes.map((node, i) => [node.id, i]));
+    return this.city.edges.filter((edge) => nodes[index.get(edge.from)!].load >= 1).map((edge) => edge.id);
+  }
+
   snapshot(): Snapshot {
     const metrics = computeMetrics(this.live.model, this.live.state, this.rainNow);
     return {
@@ -183,6 +191,7 @@ export class Session {
       interventions: this.interventions,
       blockages: this.live.blockages,
       peakAreaPct: this.live.peakAreaPct,
+      fullPipes: this.fullPipes("live"),
       volume: this.live.peakVolume,
       baselineVolume: this.shadow.peakVolume,
       done: this.done,
