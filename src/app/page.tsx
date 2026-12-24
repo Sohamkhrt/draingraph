@@ -1,63 +1,46 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Briefing, type Preview } from "@/components/hud/Briefing";
-import { Dock } from "@/components/hud/Dock";
-import { money } from "@/components/hud/format";
-import { Scorecard } from "@/components/hud/Scorecard";
-import { SourcesCard } from "@/components/hud/SourcesCard";
-import { SiltToasts, StormHud } from "@/components/hud/StormHud";
-import { TopBar, type Phase } from "@/components/hud/TopBar";
-import { ViewSwitcher } from "@/components/hud/ViewSwitcher";
-import type { ViewMode } from "@/components/scene/shared";
+import { PaperMap } from "@/components/map/PaperMap";
 import { createSound, type Sound } from "@/components/sound";
-import type { ScenarioId } from "@/sim/game";
-import { INTERVENTION_INFO } from "@/sim/interventions";
+import { Sources } from "@/components/Sources";
+import { score, STORM_SECONDS, type ScenarioId } from "@/sim/game";
+import { BUDGET, COIN, INTERVENTION_INFO } from "@/sim/interventions";
 import type { Advice } from "@/sim/notes";
 import { requestAdvice } from "@/sim/notesClient";
 import { Session } from "@/sim/session";
-import type { Intervention, InterventionKind } from "@/sim/types";
+import type { InterventionKind } from "@/sim/types";
 
-const CityScene = dynamic(() => import("@/components/CityScene"), {
-  ssr: false,
-  loading: () => <p className="grid h-full place-items-center text-slate-300">Building the ward…</p>,
-});
+type Phase = "start" | "build" | "storm" | "result";
 
-/** About 10 HUD updates a second; the 3D scene reads the simulation directly. */
+/** About 10 React updates a second; the map reads the simulation directly. */
 const HUD_INTERVAL_MS = 100;
-const PREVIEW_SPEED = 8;
+const TOOLS: InterventionKind[] = ["bioswale", "culvert", "tank"];
 
-function siteName(session: Session, kind: InterventionKind, target: string): string {
-  const node = (id: string) => session.city.nodes.find((n) => n.id === id)!.name;
-  const info = INTERVENTION_INFO[kind];
-  if (info.target === "node") return node(target);
-  if (info.target === "edge") {
-    const edge = session.city.edges.find((e) => e.id === target)!;
-    return `${node(edge.from)} → ${node(edge.to)}`;
-  }
-  return "100 m site";
+function Coins({ left }: { left: number }) {
+  return (
+    <p className="flex items-center gap-2 text-lg" aria-label={`${left} coins left`}>
+      <span className="flex gap-1" aria-hidden>
+        {Array.from({ length: BUDGET / COIN }, (_, i) => (
+          <i key={i} className={i < left ? "coin" : "coin spent"} />
+        ))}
+      </span>
+      {left} left
+    </p>
+  );
 }
 
 export default function Home() {
   const [session] = useState(() => new Session());
   const [data, setData] = useState(() => session.snapshot());
-  const [phase, setPhase] = useState<Phase>("briefing");
-  const [preview, setPreview] = useState<Preview>("off");
+  const [phase, setPhase] = useState<Phase>("start");
   const [tool, setTool] = useState<InterventionKind>("bioswale");
-  const [view, setView] = useState<ViewMode>("standard");
-  const [speed, setSpeed] = useState(1);
-  const [hover, setHover] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [history, setHistory] = useState<Intervention[][]>([]);
-  const [advice, setAdvice] = useState<Advice | null | undefined>(undefined);
-  const [inspecting, setInspecting] = useState(false);
-  const [home, setHome] = useState(0);
-  const [ready, setReady] = useState(false);
+  const [advice, setAdvice] = useState<Advice | null>(null);
+  const [without, setWithout] = useState(false);
   const [sources, setSources] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
   const sound = useRef<Sound | null>(null);
-  const onReady = useCallback(() => setReady(true), []);
 
   const refresh = useCallback(() => setData(session.snapshot()), [session]);
 
@@ -78,18 +61,15 @@ export default function Home() {
         lastHud = now;
         refresh();
       }
-      if (ended) {
-        setPreview((p) => (p === "running" ? "done" : p));
-        setPhase((p) => (p === "storm" ? "results" : p));
-      }
+      if (ended) setPhase("result");
       frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
   }, [session, refresh]);
 
-  // The Engineer's Note replays the storm in a worker once the scorecard is up.
-  const graded = phase === "results";
+  // The tip replays the storm in a worker once the result is up.
+  const graded = phase === "result";
   useEffect(() => {
     if (!graded) return;
     return requestAdvice(
@@ -97,12 +77,6 @@ export default function Home() {
       setAdvice,
     );
   }, [graded, session]);
-
-  useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(null), 2500);
-    return () => clearTimeout(timer);
-  }, [notice]);
 
   useEffect(() => () => sound.current?.close(), []);
 
@@ -114,207 +88,136 @@ export default function Home() {
     setSoundOn(!soundOn);
   };
 
-  /** Dry street, same works. */
-  const toBuild = (scenarioId: ScenarioId = session.scenarioId) => {
+  const build = (scenarioId: ScenarioId = session.scenarioId) => {
+    if (scenarioId !== session.scenarioId) session.setWorks([]);
     session.reset(scenarioId);
     setPhase("build");
-    setPreview("off");
-    setAdvice(undefined);
-    setInspecting(false);
-    setHome((n) => n + 1);
+    setNotice(null);
+    setAdvice(null);
+    setWithout(false);
     refresh();
   };
 
-  const changeScenario = (id: ScenarioId) => {
-    if (id === session.scenarioId) return;
-    if (phase === "briefing") {
-      session.reset(id);
-      setPreview("off");
-      refresh();
-      return;
-    }
-    session.setWorks([]);
-    setHistory([]);
-    toBuild(id);
-  };
-
-  const commit = (change: () => string | null) => {
-    const before = session.interventions;
-    const problem = change();
-    if (!problem && session.interventions !== before) setHistory((h) => [...h, before]);
-    setNotice(problem);
-    refresh();
-  };
-
-  const place = (target: string) => commit(() => session.toggleWork(tool, target));
-
-  const dispatch = (nodeId: string) => {
-    if (phase !== "storm") return;
-    setNotice(session.dispatch(nodeId));
-    refresh();
-  };
-
-  const run = () => {
+  const rain = () => {
     session.reset();
-    session.start(speed);
+    session.start(1);
     setPhase("storm");
     setNotice(null);
-    setHover(null);
     refresh();
   };
 
-  const startPreview = () => {
-    session.reset();
-    session.start(PREVIEW_SPEED);
-    setPreview("running");
+  const place = (target: string) => {
+    setNotice(session.toggleWork(tool, target));
     refresh();
   };
 
-  const stopPreview = () => {
-    session.reset();
-    setPreview("off");
+  const clear = (nodeId: string) => {
+    session.dispatch(nodeId);
     refresh();
   };
 
-  const comparing = phase === "results" && inspecting;
-  const info = INTERVENTION_INFO[tool];
-  const hint =
-    notice ??
-    (hover
-      ? `${info.label} · ${siteName(session, tool, hover)} · ${
-          session.interventions.some((w) => w.kind === tool && w.target === hover) ? "click to remove" : money(info.cost)
-        }`
-      : "Click a glowing site to build. Click it again to remove.");
+  const coins = Math.round(data.budgetRemaining / COIN);
+  const clogged = Object.keys(data.blockages).filter((id) => data.blockages[id] > 0);
+  const { stars, cutPct } = score(data, session.scenarioId);
+  const first = session.scenarioId === "ward-a";
 
   return (
-    <main className="relative h-dvh w-full overflow-hidden tabular-nums">
-      <CityScene
+    <main className="flex h-dvh w-full flex-col lg:flex-row">
+      <PaperMap
         session={session}
-        view={view}
-        building={phase === "build" && ready ? tool : null}
-        interventions={data.interventions}
-        comparing={comparing}
-        orbit={phase === "briefing" && preview === "off"}
-        alerts={phase === "storm"}
-        home={home}
-        onReady={onReady}
+        layer={phase === "result" && without ? "before" : "live"}
+        tool={phase === "build" ? tool : null}
+        works={data.interventions}
+        clogged={phase === "storm" ? clogged : []}
         onSite={place}
-        onHoverSite={setHover}
-        onDispatch={dispatch}
+        onClear={clear}
       />
 
-      <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center gap-2 p-2 select-none sm:p-3">
-        {phase !== "briefing" && (
-          <TopBar
-            phase={phase}
-            scenarioId={session.scenarioId}
-            budget={data.budgetRemaining}
-            sound={soundOn}
-            onScenario={changeScenario}
-            onSound={toggleSound}
-          />
-        )}
-        {phase === "storm" && (
+      <aside className="panel flex max-h-[55dvh] shrink-0 flex-col gap-3 overflow-y-auto p-3 sm:p-4 lg:max-h-none lg:w-80">
+        <header className="flex items-start justify-between gap-2">
+          <h1 className="text-3xl leading-none">Beat the Monsoon</h1>
+          <button className="link" onClick={toggleSound} aria-pressed={soundOn}>
+            {soundOn ? "Sound on" : "Sound off"}
+          </button>
+        </header>
+
+        {phase === "start" && (
           <>
-            <StormHud
-              data={data}
-              speed={speed}
-              title={session.scenario.short}
-              onSpeed={(s) => {
-                setSpeed(s);
-                session.setSpeed(s);
-              }}
-            />
-            <SiltToasts data={data} nodes={session.city.nodes} onDispatch={dispatch} />
-            {notice && <p className="glass px-3 py-1 text-xs text-amber-300">{notice}</p>}
+            <p className="text-xl leading-snug">
+              Hindmata, in Mumbai, floods every monsoon. You have 10 coins. Keep the streets dry.
+            </p>
+            <button className="btn primary" onClick={() => build()}>
+              Play
+            </button>
           </>
         )}
 
-        <div
-          className={`flex min-h-0 w-full flex-1 flex-col items-center ${
-            phase === "briefing" && preview !== "running" ? "justify-center" : phase === "results" && !inspecting ? "justify-center" : "justify-end"
-          }`}
-        >
-          {phase === "briefing" && (
-            <Briefing
-              scenario={session.scenario}
-              preview={preview}
-              data={data}
-              onStart={() => toBuild()}
-              onPreview={startPreview}
-              onBack={stopPreview}
-            />
-          )}
-          {phase === "build" && (
-            <Dock
-              tool={tool}
-              budget={data.budgetRemaining}
-              canUndo={history.length > 0}
-              canClear={data.interventions.length > 0}
-              hint={hint}
-              onTool={(kind) => {
-                setTool(kind);
-                setHover(null);
-              }}
-              onUndo={() => {
-                session.setWorks(history[history.length - 1]);
-                setHistory((h) => h.slice(0, -1));
-                refresh();
-              }}
-              onClear={() =>
-                commit(() => {
-                  session.setWorks([]);
-                  return null;
-                })
-              }
-              onRun={run}
-            />
-          )}
-          {phase === "results" &&
-            (inspecting ? (
-              <div className="glass pointer-events-auto flex items-center gap-3 px-3 py-2 text-xs text-slate-200">
-                <span>
-                  <b className="text-rose-400">Left / top:</b> ₹0 spent. <b className="text-emerald-400">Right / bottom:</b>{" "}
-                  your plan.
-                </span>
-                <button className="btn-primary" onClick={() => setInspecting(false)}>
-                  Back to scorecard
-                </button>
-              </div>
-            ) : (
-              <Scorecard
-                data={data}
-                scenario={session.scenario}
-                advice={advice}
-                onRetry={() => toBuild()}
-                onNext={() => {
-                  session.setWorks([]);
-                  setHistory([]);
-                  toBuild(session.scenarioId === "ward-a" ? "ward-b" : "ward-a");
-                }}
-                onInspect={() => setInspecting(true)}
-              />
-            ))}
-        </div>
+        {phase === "build" && (
+          <>
+            <Coins left={coins} />
+            <div className="grid grid-cols-3 gap-2 lg:grid-cols-1" role="group" aria-label="Tools">
+              {TOOLS.map((kind) => {
+                const info = INTERVENTION_INFO[kind];
+                return (
+                  <button key={kind} className={`btn tool ${kind}`} aria-pressed={tool === kind} onClick={() => setTool(kind)}>
+                    <b>{info.label}</b>
+                    <span>{info.does}</span>
+                    <span>{info.coins === 1 ? "1 coin" : `${info.coins} coins`}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="min-h-6" aria-live="polite">
+              {notice ?? "Tap a dashed circle on the map to build there."}
+            </p>
+            <button className="btn primary" onClick={rain}>
+              Start the rain
+            </button>
+          </>
+        )}
 
-        <button
-          className="pointer-events-auto cursor-pointer self-start text-[10px] text-slate-300 underline-offset-2 hover:underline"
-          onClick={() => setSources(true)}
-        >
-          © OpenStreetMap contributors · Sources and estimates
+        {phase === "storm" && (
+          <>
+            <p className="text-xl">{session.scenario.name}</p>
+            <progress max={STORM_SECONDS} value={data.timeSeconds} aria-label="Storm so far" />
+            <p className="min-h-14 text-xl leading-snug" aria-live="assertive">
+              {clogged.length ? "A drain is clogged! Tap the red scribble to clear it." : "Watch where the water goes."}
+            </p>
+          </>
+        )}
+
+        {phase === "result" && (
+          <>
+            <p className="text-5xl tracking-widest text-amber-600" role="img" aria-label={`${stars} of 3 stars`}>
+              {"★".repeat(stars)}
+              {"☆".repeat(3 - stars)}
+            </p>
+            <p className="text-2xl leading-tight">
+              {cutPct > 0 ? `Your plan cut the flood by ${cutPct}%.` : "The flood was as bad as with nothing built."}
+            </p>
+            {advice && (
+              <p className="leading-snug">
+                Tip: a {INTERVENTION_INFO[advice.work.kind].label.toLowerCase()} {advice.place} would cut {advice.extraPct}% more.
+              </p>
+            )}
+            <button className="btn" aria-pressed={without} onClick={() => setWithout(!without)}>
+              {without ? "Show my plan" : "Show it with nothing built"}
+            </button>
+            <button className="btn" onClick={() => build()}>
+              Try again
+            </button>
+            <button className="btn primary" onClick={() => build(first ? "ward-b" : "ward-a")}>
+              {first ? "Next: a bigger storm" : "Back to the first storm"}
+            </button>
+          </>
+        )}
+
+        <button className="link mt-auto self-start text-sm" onClick={() => setSources(true)}>
+          © OpenStreetMap contributors. Sources and estimates
         </button>
-      </div>
+      </aside>
 
-      {phase !== "briefing" && (phase !== "results" || inspecting) && (
-        <div className="pointer-events-none absolute top-1/2 right-2 z-10 -translate-y-1/2 max-sm:top-[55%] sm:right-3">
-          <ViewSwitcher view={view} onView={setView} onHome={() => setHome((n) => n + 1)} />
-        </div>
-      )}
-      {sources && (
-        <div className="absolute inset-0 z-30">
-          <SourcesCard onClose={() => setSources(false)} />
-        </div>
-      )}
+      {sources && <Sources onClose={() => setSources(false)} />}
     </main>
   );
 }

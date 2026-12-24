@@ -6,7 +6,7 @@ export type Surface =
   | "open"
   | "rail";
 
-export type InterventionKind = "pavement" | "bioswale" | "tank" | "culvert";
+export type InterventionKind = "bioswale" | "tank" | "culvert";
 
 export interface GridSpec {
   /** Cells per side. */

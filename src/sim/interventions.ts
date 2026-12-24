@@ -1,51 +1,21 @@
 import { cellIndex, GRID_SIZE } from "./ward";
 import type { City, Intervention, InterventionKind } from "./types";
 
-export const BUDGET = 5_00_00_000; // ₹5 Cr
-
-/** Sending a crew to clear one choked drain during the storm. */
-export const CREW_COST = 10_00_000;
+/** The player spends coins; one coin is ₹50 lakh. */
+export const COIN = 50_00_000;
+export const BUDGET = 10 * COIN; // ₹5 Cr
 
 export const INTERVENTION_INFO: Record<
   InterventionKind,
-  { label: string; short: string; cost: number; target: "tile" | "node" | "edge"; stat: string; green: boolean }
+  { label: string; does: string; coins: number; cost: number; target: "tile" | "node" | "edge" }
 > = {
-  pavement: {
-    label: "Permeable Pavement",
-    short: "Paving",
-    cost: 35_00_000,
-    target: "tile",
-    stat: "runoff C 0.40",
-    green: true,
-  },
-  bioswale: {
-    label: "Bioswale / Rain Garden",
-    short: "Rain garden",
-    cost: 50_00_000,
-    target: "tile",
-    stat: "soaks up runoff",
-    green: true,
-  },
-  tank: {
-    label: "Underground Detention Tank",
-    short: "Tank",
-    cost: 1_20_00_000,
-    target: "node",
-    stat: "holds 50 lakh L",
-    green: false,
-  },
-  culvert: {
-    label: "Upgraded Box Culvert",
-    short: "Culvert",
-    cost: 90_00_000,
-    target: "edge",
-    stat: "2× pipe flow",
-    green: false,
-  },
+  bioswale: { label: "Rain garden", does: "soaks rain up", coins: 1, cost: COIN, target: "tile" },
+  culvert: { label: "Bigger pipe", does: "carries it away", coins: 2, cost: 2 * COIN, target: "edge" },
+  tank: { label: "Tank", does: "stores it below", coins: 3, cost: 3 * COIN, target: "node" },
 };
 
 export const TANK_VOLUME = 5_000;
-/** A surface work covers (2r+1)² cells: 100 m square. */
+/** A rain garden covers (2r+1)² cells: 100 m square. */
 export const PATCH_RADIUS = 2;
 
 /** Cell indices covered by the patch centred on `centre`. */
@@ -83,18 +53,15 @@ export function toggleIntervention(
   const info = INTERVENTION_INFO[kind];
   if (info.target === "tile") {
     const patch = patchCells(city, Number(target));
-    if (patch.some((c) => city.cells[c].surface === "rail")) {
-      return { ok: false, reason: "Can't dig up the railway." };
-    }
     const overlaps = list.some(
       (i) =>
         INTERVENTION_INFO[i.kind].target === "tile" &&
         patchCells(city, Number(i.target)).some((c) => patch.includes(c)),
     );
-    if (overlaps) return { ok: false, reason: "Overlaps an existing surface work." };
+    if (overlaps) return { ok: false, reason: "There's already a garden here." };
   }
   if (spent(list) + info.cost > BUDGET) {
-    return { ok: false, reason: "Not enough budget left." };
+    return { ok: false, reason: "Not enough coins. Tap something you built to take it back." };
   }
   return { ok: true, list: [...list, { kind, target, cost: info.cost }] };
 }

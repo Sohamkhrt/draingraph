@@ -11,22 +11,16 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@react-three/drei": "^10.7.9",
-    "@react-three/fiber": "^9.8.2",
-    "geist": "^1.10.0",
-    "lucide-react": "^1.96.0",
+    "@fontsource/patrick-hand": "^5.3.1",
     "next": "^16.5.3",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "recharts": "^3.11.3",
-    "three": "^0.188.0"
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@types/three": "^0.188.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.3",
     "tailwindcss": "^4.3.5",

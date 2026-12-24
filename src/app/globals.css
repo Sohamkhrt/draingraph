@@ -1,47 +1,93 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-sans: "Patrick Hand", "Comic Sans MS", cursive;
 }
 
 html,
 body {
   margin: 0;
   overflow: hidden;
-  background: #020617;
+  background: #fbfaf4;
+  color: #22303f;
 }
 
 @layer components {
-  .glass {
-    @apply rounded-2xl border border-white/10 bg-slate-950/70 shadow-2xl backdrop-blur-md;
-  }
+  /* Uneven corner radii make a plain border look hand-ruled. */
   .panel {
-    @apply rounded-2xl border border-white/10 shadow-2xl;
+    @apply border-t-2 border-slate-800 bg-[#fbfaf4] lg:border-t-0 lg:border-l-2;
   }
-  .icon-btn {
-    @apply grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-slate-300 transition hover:bg-white/10 hover:text-white disabled:cursor-default disabled:opacity-30;
+  .btn {
+    @apply cursor-pointer border-2 border-slate-800 bg-white px-3 py-2 text-xl leading-tight transition-transform hover:-rotate-1;
+    border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px;
   }
-  .chip {
-    @apply cursor-pointer rounded-lg bg-white/10 px-2 py-1 text-xs text-slate-100 transition hover:bg-white/20;
+  .btn.primary {
+    @apply bg-[#ffd84d] text-2xl;
   }
-  .btn-primary {
-    @apply flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 text-sm font-bold text-slate-950 shadow-[0_0_24px_#06b6d480] transition hover:bg-cyan-300;
+  .btn[aria-pressed="true"] {
+    @apply bg-slate-800 text-white;
+  }
+  .tool {
+    @apply flex flex-col items-center gap-0.5 border-b-8 px-2 text-base leading-tight;
+  }
+  .tool b {
+    @apply text-lg font-normal;
+  }
+  .tool.bioswale {
+    border-bottom-color: #2f8a4c;
+  }
+  .tool.culvert {
+    border-bottom-color: #d9731a;
+  }
+  .tool.tank {
+    border-bottom-color: #6d4fa8;
+  }
+  .link {
+    @apply cursor-pointer text-base whitespace-nowrap underline underline-offset-2;
+  }
+  .coin {
+    @apply size-4 rounded-full border-2 border-slate-800 bg-[#ffd84d];
+  }
+  .coin.spent {
+    @apply border-dashed bg-transparent opacity-40;
+  }
+  .site,
+  .clog {
+    @apply absolute grid size-11 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full;
+  }
+  .site span {
+    @apply grid size-9 place-items-center rounded-full border-[3px] border-dashed border-current bg-white/80 text-2xl leading-none;
+  }
+  .site span::before {
+    content: "+";
+  }
+  .site.built span {
+    @apply size-7 border-2 border-solid text-xl opacity-90;
+  }
+  .site.built span::before {
+    content: "×";
+  }
+  .site:hover span {
+    @apply scale-110 bg-white;
+  }
+  .clog {
+    @apply size-14;
+  }
+  progress {
+    @apply h-4 w-full appearance-none overflow-hidden rounded-full border-2 border-slate-800 bg-white;
+  }
+  progress::-webkit-progress-bar {
+    @apply bg-white;
+  }
+  progress::-webkit-progress-value {
+    @apply bg-[#3b82c4];
+  }
+  progress::-moz-progress-bar {
+    @apply bg-[#3b82c4];
   }
 }
 
-.card-in,
-.toast {
-  animation: rise 0.4s ease-out both;
-}
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .card-in,
-  .toast {
-    animation: none;
-  }
+button:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 3px;
 }

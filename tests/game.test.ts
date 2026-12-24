@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { rainAt, SCENARIOS, score, sitesFor, TILE_SITES } from "../src/sim/game";
-import { BUDGET, CREW_COST, INTERVENTION_INFO, patchCells, toggleIntervention } from "../src/sim/interventions";
+import { rainAt, SCENARIOS, score, sitesFor, TILE_SITES, type ScenarioId } from "../src/sim/game";
+import { BUDGET, COIN, INTERVENTION_INFO, patchCells, toggleIntervention } from "../src/sim/interventions";
 import { advise } from "../src/sim/notes";
 import { Session } from "../src/sim/session";
 import type { Intervention, InterventionKind } from "../src/sim/types";
@@ -12,21 +12,22 @@ const work = (kind: InterventionKind, target: string): Intervention => ({
   target,
   cost: INTERVENTION_INFO[kind].cost,
 });
-const TANKS = ["M05", "M06", "M07", "M03"].map((id) => work("tank", id));
+const TANKS = ["M05", "M06", "M07"].map((id) => work("tank", id));
+const MIXED = [...TANKS.slice(0, 2), work("culvert", "M07-M08"), work("bioswale", "3715"), work("bioswale", "4126")];
 
-/** Plays a whole storm, sending a crew to every silt alert if asked. */
-function play(session: Session, crews: boolean) {
+/** Plays a whole storm, clearing every clogged drain if asked. */
+function play(session: Session, clear: boolean) {
   session.reset();
   session.playing = true;
   while (!session.done) {
     session.tick();
-    for (const event of session.takeAlerts()) if (crews) expect(session.dispatch(event.nodeId)).toBeNull();
+    for (const event of session.takeAlerts()) if (clear) session.dispatch(event.nodeId);
   }
   return session.snapshot();
 }
 
 describe("build sites", () => {
-  it("can all be built on, and surface sites never overlap", () => {
+  it("can all be built on, and rain gardens never overlap", () => {
     for (const kind of Object.keys(INTERVENTION_INFO) as InterventionKind[]) {
       for (const target of sitesFor(kind)) expect(toggleIntervention(city, [], kind, target).ok).toBe(true);
     }
@@ -43,32 +44,34 @@ describe("a round", () => {
     expect(rainAt(SCENARIOS["ward-a"].peak, 30 * 60)).toBe(65);
   });
 
-  it("scores doing nothing as F", () => {
+  it("gives no stars for doing nothing", () => {
     const data = play(new Session(), false);
     expect(data.baselineVolume).toBeGreaterThan(5000);
     expect(data.volume).toBeCloseTo(data.baselineVolume, 3);
-    expect(score(data, []).grade).toBe("F");
+    expect(score(data, "ward-a").stars).toBe(0);
   });
 
-  it("charges for crews, clears the silt and floods less for it", () => {
+  it("floods less when clogged drains are cleared, at no cost", () => {
     const left = play(new Session(), false);
-    const sent = play(new Session(), true);
-    expect(sent.budgetRemaining).toBe(BUDGET - 2 * CREW_COST);
-    expect(Object.values(sent.blockages).every((b) => b === 0)).toBe(true);
-    expect(sent.volume).toBeLessThan(left.volume);
+    const cleared = play(new Session(), true);
+    expect(cleared.budgetRemaining).toBe(BUDGET);
+    expect(Object.values(cleared.blockages).every((b) => b === 0)).toBe(true);
+    expect(cleared.volume).toBeLessThan(left.volume);
   });
 
-  it("rewards a good plan with a top grade within budget", () => {
+  it.each(["ward-a", "ward-b"] as ScenarioId[])("lets a good plan earn three stars in %s", (id) => {
     const session = new Session();
-    session.setWorks(TANKS);
+    session.reset(id);
+    const plan = id === "ward-a" ? MIXED : TILE_SITES.map((t) => work("bioswale", t));
+    session.setWorks(plan);
     const data = play(session, true);
-    expect(data.budgetRemaining).toBe(0);
-    expect(["S", "A"]).toContain(score(data, TANKS).grade);
+    expect(data.budgetRemaining).toBeGreaterThanOrEqual(0);
+    expect(score(data, id).stars).toBe(3);
   });
 
   it("advises only work that is affordable and actually helps", () => {
     const advice = advise(city, "ward-a", [], BUDGET)!;
     expect(advice.extraPct).toBeGreaterThan(0);
-    expect(advise(city, "ward-a", TANKS, 0)).toBeNull();
+    expect(advise(city, "ward-a", TANKS, COIN / 2)).toBeNull();
   }, 90_000);
 });

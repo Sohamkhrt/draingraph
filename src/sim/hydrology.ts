@@ -110,11 +110,10 @@ export function buildModel(
     if (work.kind === "culvert") upgraded.add(work.target);
     else if (work.kind === "tank") tankIds.add(work.target);
     else {
-      const swale = work.kind === "bioswale";
       for (const i of patchCells(city, Number(work.target))) {
-        c[i] = Math.min(c[i], swale ? 0.2 : 0.4);
-        infiltration[i] = swale ? 2.0e-5 : 2.5e-5;
-        if (swale) swaleCapacity[i] = SWALE_DEPTH_M;
+        c[i] = Math.min(c[i], 0.2);
+        infiltration[i] = 2.0e-5;
+        swaleCapacity[i] = SWALE_DEPTH_M;
       }
     }
   }

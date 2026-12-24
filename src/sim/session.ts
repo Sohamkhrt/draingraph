@@ -2,11 +2,9 @@
  * One round of the game: the player's ward plus a ₹0 shadow run of the same storm.
  * Framework agnostic; React only reads snapshots of it.
  */
-import { AccessMap, type Route } from "./access";
 import { SCENARIOS, SILT_CHOKE, STORM_SECONDS, rainAt, type Result, type ScenarioId, type SiltEvent } from "./game";
 import { buildModel, computeMetrics, createState, FIXED_DT, step, type Model } from "./hydrology";
-import { BUDGET, CREW_COST, patchCells, spent, toggleIntervention } from "./interventions";
-import { createTraffic, stepTraffic, type Traffic } from "./traffic";
+import { BUDGET, spent, toggleIntervention } from "./interventions";
 import { loadCity } from "./ward";
 import type { Blockages, Intervention, InterventionKind, Metrics, SimulationState } from "./types";
 
@@ -14,19 +12,10 @@ import type { Blockages, Intervention, InterventionKind, Metrics, SimulationStat
 export const BASE_RATE = 60;
 const CHECK_SECONDS = 20;
 
-/** Can the ambulance reach KEM Hospital by street? */
-export interface Access {
-  route: Route | null;
-  /** Total time without a passable route, s. */
-  cutSeconds: number;
-}
-
 /** One ward under one storm. */
 interface Run {
   model: Model;
   state: SimulationState;
-  traffic: Traffic;
-  access: Access;
   blockages: Blockages;
   peakVolume: number;
   peakAreaPct: number;
@@ -38,9 +27,6 @@ export interface Snapshot extends Metrics, Result {
   interventions: Intervention[];
   blockages: Blockages;
   peakAreaPct: number;
-  crews: number;
-  hospitalCutSeconds: number;
-  baselineCutSeconds: number;
   done: boolean;
 }
 
@@ -49,14 +35,11 @@ export type Layer = "live" | "before";
 
 export class Session {
   readonly city = loadCity();
-  readonly accessMap = new AccessMap(this.city);
   scenarioId: ScenarioId = "ward-a";
   interventions: Intervention[] = [];
   playing = false;
   speed = 1;
-  /** Crews sent this storm. */
-  crews = 0;
-  /** Bumped whenever works or silt change, so the 3D scene can rebuild. */
+  /** Bumped whenever works or silt change, so the map can rebuild. */
   revision = 0;
   /** Silt events that have happened and not yet been announced to the player. */
   private alerts: SiltEvent[] = [];
@@ -89,8 +72,6 @@ export class Session {
     return {
       model: buildModel(this.city, works, {}),
       state: createState(this.city),
-      traffic: createTraffic(this.city),
-      access: { route: this.accessMap.dry, cutSeconds: 0 },
       blockages: {},
       peakVolume: 0,
       peakAreaPct: 0,
@@ -104,7 +85,6 @@ export class Session {
     this.shadow = this.newRun([]);
     this.playing = false;
     this.accumulator = 0;
-    this.crews = 0;
     this.alerts = [];
     this.revision++;
   }
@@ -115,7 +95,7 @@ export class Session {
   }
 
   get budgetRemaining(): number {
-    return BUDGET - spent(this.interventions) - this.crews * CREW_COST;
+    return BUDGET - spent(this.interventions);
   }
 
   toggleWork(kind: InterventionKind, target: string): string | null {
@@ -130,25 +110,11 @@ export class Session {
     this.rebuild(this.live, works);
   }
 
-  /** The surface work covering `cell`, if any. */
-  workCovering(cell: number): Intervention | null {
-    return (
-      this.interventions.find(
-        (w) =>
-          (w.kind === "pavement" || w.kind === "bioswale") &&
-          patchCells(this.city, Number(w.target)).includes(cell),
-      ) ?? null
-    );
-  }
-
-  /** Sends a crew to clear one choked drain. Returns why it couldn't, or null. */
-  dispatch(nodeId: string): string | null {
-    if (!(this.live.blockages[nodeId] > 0)) return "That drain is already clear.";
-    if (this.budgetRemaining < CREW_COST) return "No budget left for a crew.";
-    this.crews++;
+  /** Clears one choked drain. */
+  dispatch(nodeId: string) {
+    if (!(this.live.blockages[nodeId] > 0)) return;
     this.live.blockages = { ...this.live.blockages, [nodeId]: 0 };
     this.rebuild(this.live, this.interventions);
-    return null;
   }
 
   /** Starts the rain at the given speed. */
@@ -195,10 +161,7 @@ export class Session {
     const rain = rainAt(this.scenario.peak, time);
     for (const run of [this.live, this.shadow]) {
       step(run.model, run.state, rain);
-      stepTraffic(this.city, run.traffic, run.state.waterDepth, FIXED_DT);
       if (run.state.time % CHECK_SECONDS !== 0) continue;
-      const route = this.accessMap.route(run.state.waterDepth);
-      run.access = { route, cutSeconds: run.access.cutSeconds + (route ? 0 : CHECK_SECONDS) };
       const metrics = computeMetrics(run.model, run.state, rain);
       run.peakVolume = Math.max(run.peakVolume, metrics.floodedVolume);
       run.peakAreaPct = Math.max(run.peakAreaPct, metrics.floodedAreaPct);
@@ -207,13 +170,12 @@ export class Session {
 
   layer(which: Layer) {
     const run = which === "live" ? this.live : this.shadow;
-    const { state, traffic, access, blockages } = run;
-    return { state, traffic, access, blockages, works: which === "live" ? this.interventions : [] };
+    const { state, blockages } = run;
+    return { state, blockages, works: which === "live" ? this.interventions : [] };
   }
 
   snapshot(): Snapshot {
     const metrics = computeMetrics(this.live.model, this.live.state, this.rainNow);
-    const baseline = computeMetrics(this.shadow.model, this.shadow.state, this.rainNow);
     return {
       ...metrics,
       rain: this.rainNow,
@@ -221,13 +183,8 @@ export class Session {
       interventions: this.interventions,
       blockages: this.live.blockages,
       peakAreaPct: this.live.peakAreaPct,
-      crews: this.crews,
-      hospitalCutSeconds: this.live.access.cutSeconds,
-      baselineCutSeconds: this.shadow.access.cutSeconds,
       volume: this.live.peakVolume,
       baselineVolume: this.shadow.peakVolume,
-      baselineDamage: baseline.damage,
-      spent: spent(this.interventions) + this.crews * CREW_COST,
       done: this.done,
     };
   }

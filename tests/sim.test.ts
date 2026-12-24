@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { AccessMap, PASSABLE_DEPTH } from "../src/sim/access";
 import { buildModel, createState, floodedVolume, step } from "../src/sim/hydrology";
 import { BUDGET, spent, toggleIntervention } from "../src/sim/interventions";
 import type { Blockages, Intervention } from "../src/sim/types";
@@ -96,30 +95,10 @@ describe("hydrology", () => {
     ["tank", "M06"],
     ["culvert", "M09-OUT"],
     ["bioswale", HOLLOW],
-    ["pavement", HOLLOW],
   ] as const)("%s reduces flooding", (kind, target) => {
     // Pipes only matter once they run full, so test in the 2005 hour.
     expect(storm(190, [work(kind, target)]).volume).toBeLessThan(storm(190).volume);
   });
-
-describe("route to KEM Hospital", () => {
-  const map = new AccessMap(city);
-
-  it("is cut off by deep water", () => {
-    const { state } = storm(190, [], {}, 1800);
-    expect(map.route(state.waterDepth)).toBeNull();
-  });
-
-  it("detours around a flooded street when there is another way", () => {
-    const depth = new Float32Array(city.cells.length);
-    const mid = map.dry.points[Math.floor(map.dry.points.length / 2)];
-    const c = cellIndex(Math.floor(mid[0] / 20 + 40), Math.floor(mid[1] / 20 + 40));
-    depth[c] = PASSABLE_DEPTH + 0.1;
-    const route = map.route(depth);
-    expect(route).not.toBeNull();
-    expect(route!.metres).toBeGreaterThan(map.dry.metres);
-  });
-});
 
 describe("budget", () => {
   it("refuses overspend and refunds on removal", () => {
@@ -129,9 +108,9 @@ describe("budget", () => {
       if (result.ok) list = result.list;
     }
     expect(spent(list)).toBeLessThanOrEqual(BUDGET);
-    expect(list).toHaveLength(4);
+    expect(list).toHaveLength(3);
     const removed = toggleIntervention(city, list, "tank", list[0].target);
-    expect(removed.ok && removed.list).toHaveLength(3);
+    expect(removed.ok && removed.list).toHaveLength(2);
   });
 });
 });
