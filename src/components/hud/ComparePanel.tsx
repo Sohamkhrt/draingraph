@@ -4,14 +4,22 @@ import { RotateCcw, X } from "lucide-react";
 import type { Snapshot, Storm } from "@/sim/session";
 import { litres, minutes, rupees, stormClock } from "./format";
 
-/** Centre line and side labels for the split view. */
-export function CompareLabels() {
-  const label = "panel absolute top-1/2 px-3 py-1 text-xs font-bold whitespace-nowrap";
+/** Dividing line and side labels for the split view. Upright phones stack the two halves. */
+export function CompareLabels({ plan = "Your plan" }: { plan?: string }) {
+  const label = "panel absolute px-3 py-1 text-xs font-bold whitespace-nowrap";
   return (
-    <div className="absolute inset-y-0 left-1/2">
-      <div className="absolute inset-y-0 -left-px w-0.5 bg-white/90 shadow-lg" />
-      <span className={`${label} right-3 text-rose-300`}>Do nothing</span>
-      <span className={`${label} left-3 text-emerald-300`}>Your plan</span>
+    <div className="absolute inset-0">
+      <div className="absolute bg-white/90 shadow-lg landscape:inset-y-0 landscape:left-1/2 landscape:-ml-px landscape:w-0.5 portrait:inset-x-0 portrait:top-1/2 portrait:-mt-px portrait:h-0.5" />
+      <span
+        className={`${label} text-rose-300 landscape:top-1/2 landscape:right-[calc(50%+0.75rem)] portrait:top-[calc(50%+0.5rem)] portrait:left-3`}
+      >
+        Do nothing
+      </span>
+      <span
+        className={`${label} text-emerald-300 landscape:top-1/2 landscape:left-[calc(50%+0.75rem)] portrait:bottom-[calc(50%+0.5rem)] portrait:left-3`}
+      >
+        {plan}
+      </span>
     </div>
   );
 }
@@ -25,11 +33,14 @@ function change(before: number, after: number): string {
 export function CompareCard({
   data,
   storm,
+  brief,
   onReplay,
   onClose,
 }: {
   data: Snapshot;
   storm: Storm;
+  /** Only the rows about people. */
+  brief: boolean;
   /** Omitted while the guided demo is driving. */
   onReplay?: () => void;
   onClose?: () => void;
@@ -78,7 +89,7 @@ export function CompareCard({
           </tr>
         </thead>
         <tbody>
-          {rows.map(([label, was, now, format]) => (
+          {rows.slice(0, brief ? 3 : undefined).map(([label, was, now, format]) => (
             <tr key={label} className="text-white">
               <td className="py-0.5 text-slate-300">{label}</td>
               <td className="text-right">{format(was)}</td>

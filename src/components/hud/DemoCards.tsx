@@ -1,31 +1,7 @@
 "use client";
 
-import { ArrowRight, Droplets, PlayCircle } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import type { DemoView } from "../useGuidedDemo";
-
-export function WelcomeCard({ onDemo, onExplore }: { onDemo: () => void; onExplore: () => void }) {
-  return (
-    <div className="pointer-events-auto absolute inset-0 grid place-items-center bg-slate-950/45 p-4">
-      <section className="panel w-full max-w-md p-6 text-center" aria-label="Welcome">
-        <Droplets size={34} className="mx-auto text-sky-300" />
-        <h1 className="mt-2 text-2xl font-bold text-white">DrainGraph</h1>
-        <p className="mt-2 text-sm text-slate-300">
-          Hindmata, Mumbai. The cloudburst of 26 July 2005 is about to hit, and an ambulance has to
-          reach KEM Hospital. You have ₹130 crore to keep the road open.
-        </p>
-        <button
-          className="chip chip-on mt-5 flex w-full items-center justify-center gap-2 py-2.5 text-sm font-semibold"
-          onClick={onDemo}
-        >
-          <PlayCircle size={18} /> Take the guided demo
-        </button>
-        <button className="chip mt-2 w-full py-2 text-sm" onClick={onExplore}>
-          Explore on my own
-        </button>
-      </section>
-    </div>
-  );
-}
 
 export function DemoCard({ demo }: { demo: DemoView }) {
   return (

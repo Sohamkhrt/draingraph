@@ -11,7 +11,11 @@ Live: https://draingraph.vercel.app
 
 ## What it shows
 
-The guided demo plays the rain recorded at Santacruz on 26 July 2005 (190 mm in the first hour)
+The site opens with a 20 second story that plays by itself: the storm hits, the ambulance gets
+stuck, the road is raised, the ambulance gets through. **Try it yourself** then opens a simple
+planner; **All tools** and **Details** show the rest.
+
+The longer guided demo plays the rain recorded at Santacruz on 26 July 2005 (190 mm in the first hour)
 on Hindmata with choked drains. In the model:
 
 | After one hour | Do nothing | Clear 5 drains | Spend the budget |
@@ -41,6 +45,8 @@ Deploy by importing the repository into Vercel; `vercel.json` sets the security 
 another static host, upload `out/` and copy those headers across.
 
 ## How to play
+
+These modes are under **All tools**.
 
 | Mode | What to do |
 | --- | --- |

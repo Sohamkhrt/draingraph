@@ -31,3 +31,18 @@ body {
     @apply bg-amber-400 text-slate-900;
   }
 }
+
+.story-line {
+  animation: story-line 0.45s ease-out both;
+}
+@keyframes story-line {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .story-line {
+    animation: none;
+  }
+}

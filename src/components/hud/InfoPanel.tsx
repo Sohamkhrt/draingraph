@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { Ambulance, ChevronDown, ChevronUp, Droplets, Info } from "lucide-react";
 import { Area, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { BUDGET } from "@/sim/interventions";
@@ -93,14 +93,6 @@ const LEGENDS: Record<ViewMode, [string, string][]> = {
   ],
 };
 
-const WIDE = "(min-width: 768px)";
-const isWide = () => window.matchMedia(WIDE).matches;
-function onWidthChange(notify: () => void) {
-  const query = window.matchMedia(WIDE);
-  query.addEventListener("change", notify);
-  return () => query.removeEventListener("change", notify);
-}
-
 export function InfoPanel({
   data,
   view,
@@ -112,16 +104,13 @@ export function InfoPanel({
   storm: Storm;
   onSources: () => void;
 }) {
-  // null = untouched: collapsed on phones, expanded from the md breakpoint up.
-  const [choice, setChoice] = useState<boolean | null>(null);
-  const wide = useSyncExternalStore(onWidthChange, isWide, () => true);
-  const open = choice ?? wide;
+  const [open, setOpen] = useState(false);
   const capacity = data.runoffCapacityPct;
   const budget = data.budgetRemaining;
 
   return (
     <section className="panel pointer-events-auto w-64 p-3 sm:w-72" aria-label="Info view">
-      <button className="flex w-full items-center justify-between" onClick={() => setChoice(!open)} aria-label="Toggle info panel">
+      <button className="flex w-full items-center justify-between" onClick={() => setOpen(!open)} aria-label="Toggle info panel">
         <span className="flex items-center gap-2 text-left text-sm font-bold leading-tight text-white">
           <Droplets size={16} className="text-sky-300" />
           <span>
@@ -130,13 +119,16 @@ export function InfoPanel({
           </span>
         </span>
         <span className="flex items-center gap-2 text-xs tabular-nums text-slate-300">
-          {stormClock(data.timeSeconds, storm)}
+          <span>{stormClock(data.timeSeconds, storm)}</span>
+          <span>{open ? "Less" : "Details"}</span>
           {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
         </span>
       </button>
+      <div className="mt-2.5">
+        <AccessCard access={data.access} />
+      </div>
       {open && (
-        <div className="mt-3 space-y-2.5">
-          <AccessCard access={data.access} />
+        <div className="mt-2.5 space-y-2.5">
           <div className="grid grid-cols-2 gap-1.5">
             <Stat
               label="people in flooded blocks"

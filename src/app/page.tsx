@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import GameHUD, { type GameMode } from "@/components/GameHUD";
+import { useIntro } from "@/components/useIntro";
 import type { Shot } from "@/components/scene/CameraMove";
 import type { Pick, ViewMode } from "@/components/scene/shared";
 import { useGuidedDemo, type Controls, type Stage } from "@/components/useGuidedDemo";
@@ -61,7 +62,7 @@ export default function Home() {
   const [controls, setControls] = useState({ rain: JULY_2005.firstHour, storm: "july2005" as Storm, playing: true, speed: 2 });
   const [mode, setMode] = useState<GameMode>("plan");
   const [view, setView] = useState<ViewMode>("standard");
-  const [tool, setTool] = useState<InterventionKind>("bioswale");
+  const [tool, setTool] = useState<InterventionKind>("lifeline");
   const [selected, setSelected] = useState<string | null>(null);
   const [hovered, setHovered] = useState<Pick | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -71,7 +72,8 @@ export default function Home() {
   const [budgetProgress, setBudgetProgress] = useState<number | null>(null);
   const [comparing, setComparing] = useState(false);
   const [shot, setShot] = useState<Shot | null>(null);
-  const [welcome, setWelcome] = useState(true);
+  const [ready, setReady] = useState(false);
+  const onReady = useCallback(() => setReady(true), []);
   /** Abandons a planner run that is no longer wanted. */
   const cancelJob = useRef<() => void>(() => {});
   const siltSeed = useRef(11);
@@ -140,6 +142,13 @@ export default function Home() {
     onStage: showStage,
   });
 
+  const { intro, replay, leave } = useIntro(session, data, ready);
+  const leaveIntro = () => {
+    leave();
+    setShot("route");
+    refresh();
+  };
+
   const changeSilt = (change: () => void) => {
     discardPlan();
     change();
@@ -147,7 +156,7 @@ export default function Home() {
   };
 
   const onPick = (pick: Pick) => {
-    if (demo || comparing) return;
+    if (intro || demo || comparing) return;
     if (mode === "operate") {
       if (pick.type === "node") setSelected(pick.id);
       return;
@@ -225,13 +234,13 @@ export default function Home() {
   const ranks = Object.fromEntries((plan?.items ?? []).map((item, i) => [item.nodeId, i + 1]));
   const node = session.city.nodes.find((n) => n.id === selected);
   // The split view is look-only: a click there has no single ward to act on.
-  const target = demo || comparing ? "none" : mode === "operate" ? "node" : INTERVENTION_INFO[tool].target;
+  const target = intro || demo || comparing ? "none" : mode === "operate" ? "node" : INTERVENTION_INFO[tool].target;
   const hint = comparing
     ? "Same storm on both sides. Close Before / After to place works again."
     : describe(session, hovered) ||
       (mode === "plan"
         ? `${INTERVENTION_INFO[tool].blurb} Click a ${
-            target === "edge" ? "pipe" : target === "node" ? "manhole" : "tile"
+            target === "edge" ? "pipe" : target === "node" ? "marker" : "tile"
           }; click again to remove.`
         : "Click a manhole to choke it, then Optimize Desilting.");
 
@@ -241,9 +250,12 @@ export default function Home() {
         session={session}
         view={view}
         target={target}
-        showMarkers={mode === "operate" || (INTERVENTION_INFO[tool].target === "node" && !demo)}
-        comparing={comparing}
-        shot={shot}
+        showMarkers={mode === "operate" || (INTERVENTION_INFO[tool].target === "node" && !demo && !intro)}
+        showTags={mode === "operate" || view === "network"}
+        comparing={intro ? intro.compare : comparing}
+        shot={intro ? intro.shot : shot}
+        direct={intro !== null}
+        onReady={onReady}
         selectedNode={selected}
         ranks={ranks}
         interventions={data.interventions}
@@ -267,7 +279,7 @@ export default function Home() {
         budgetProgress={budgetProgress}
         comparing={comparing}
         demo={demo}
-        welcome={welcome}
+        intro={ready ? intro : null}
         onMode={(next) => {
           setMode(next);
           if (next === "plan") setSelected(null);
@@ -308,14 +320,13 @@ export default function Home() {
         onCloseBudget={discardPlan}
         onComparing={setComparing}
         onDemo={() => {
-          setWelcome(false);
+          if (intro) leaveIntro();
           startDemo();
         }}
         onExplore={() => {
-          setWelcome(false);
-          session.reset();
-          refresh();
+          leaveIntro();
         }}
+        onReplayIntro={replay}
       />
     </main>
   );

@@ -10,7 +10,7 @@ import { groundAt, stormUniforms, UNIT } from "./shared";
 /**
  * Takes over rendering. Each frame it draws the city upside down into a small
  * texture (what the flood and wet roads reflect), then the real view: once, or
- * twice side by side with the do-nothing ward on the left.
+ * twice with the do-nothing ward on the left, or below on an upright phone.
  */
 export function RenderRig({
   city,
@@ -47,8 +47,10 @@ export function RenderRig({
     if (!(camera instanceof THREE.PerspectiveCamera)) return;
     const { width, height } = size;
     const split = comparing && beforeRef.current && afterRef.current;
-    const paneWidth = split ? Math.floor(width / 2) : width;
-    camera.aspect = paneWidth / height;
+    const upright = height > width;
+    const paneWidth = split && !upright ? Math.floor(width / 2) : width;
+    const paneHeight = split && upright ? Math.floor(height / 2) : height;
+    camera.aspect = paneWidth / paneHeight;
     camera.updateProjectionMatrix();
 
     if (mirror) {
@@ -74,15 +76,15 @@ export function RenderRig({
       return;
     }
     gl.setScissorTest(true);
-    const pane = (x: number, before: boolean) => {
+    const pane = (x: number, y: number, before: boolean) => {
       beforeRef.current!.visible = before;
       afterRef.current!.visible = !before;
-      gl.setViewport(x, 0, paneWidth, height);
-      gl.setScissor(x, 0, paneWidth, height);
+      gl.setViewport(x, y, paneWidth, paneHeight);
+      gl.setScissor(x, y, paneWidth, paneHeight);
       gl.render(scene, camera);
     };
-    pane(0, true);
-    pane(width - paneWidth, false);
+    pane(0, 0, true);
+    pane(width - paneWidth, height - paneHeight, false);
     gl.setScissorTest(false);
     gl.setViewport(0, 0, width, height);
   }, 1);

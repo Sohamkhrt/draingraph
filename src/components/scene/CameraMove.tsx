@@ -15,7 +15,7 @@ export const SHOTS: Record<Shot, { eye: Point; look: Point }> = {
   /** The whole trip, Hindmata in front and KEM Hospital behind. */
   route: { eye: [0, 16, -18], look: [-1, 0, 11] },
 };
-const SECONDS = 2;
+const SECONDS = 1.6;
 
 export function CameraMove({ shot }: { shot: Shot | null }) {
   const controls = useThree((s) => s.controls) as OrbitControls | null;
@@ -38,6 +38,16 @@ export function CameraMove({ shot }: { shot: Shot | null }) {
     camera.position.lerpVectors(m.eye, new THREE.Vector3(...SHOTS[shot].eye), k);
     controls.target.lerpVectors(m.look, new THREE.Vector3(...SHOTS[shot].look), k);
     if (m.t === 1) move.current = null;
+  });
+  return null;
+}
+
+/** Reports once the first frames are on screen, after shaders have compiled. */
+export function Ready({ onReady }: { onReady: () => void }) {
+  const frames = useRef(0);
+  useFrame(() => {
+    frames.current++;
+    if (frames.current === 4) onReady();
   });
   return null;
 }

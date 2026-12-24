@@ -16,7 +16,7 @@ import { Rescue } from "./scene/Rescue";
 import { Storm } from "./scene/Storm";
 import { Water } from "./scene/Water";
 import { HoverTiles, Works } from "./scene/Works";
-import { CameraMove, SHOTS, type Shot } from "./scene/CameraMove";
+import { CameraMove, Ready, SHOTS, type Shot } from "./scene/CameraMove";
 import type { Pick, ViewMode } from "./scene/shared";
 
 export interface CitySceneProps {
@@ -25,6 +25,8 @@ export interface CitySceneProps {
   /** What a click currently targets. */
   target: "tile" | "node" | "edge" | "none";
   showMarkers: boolean;
+  /** Silt and rank labels on the markers. */
+  showTags: boolean;
   selectedNode: string | null;
   ranks: Record<string, number>;
   interventions: Intervention[];
@@ -32,6 +34,9 @@ export interface CitySceneProps {
   comparing: boolean;
   /** Where the guided demo wants the camera, or null to leave it alone. */
   shot: Shot | null;
+  /** Keep the ambulance on the main road (opening story). */
+  direct: boolean;
+  onReady: () => void;
   onPick: (pick: Pick) => void;
   onHover: (pick: Pick | null) => void;
 }
@@ -43,11 +48,14 @@ export default function CityScene({
   view,
   target,
   showMarkers,
+  showTags,
   selectedNode,
   ranks,
   interventions,
   comparing,
   shot,
+  direct,
+  onReady,
   onPick,
   onHover,
 }: CitySceneProps) {
@@ -73,7 +81,7 @@ export default function CityScene({
     <Canvas
       dpr={[Math.min(1, sharpness), sharpness]}
       gl={{ powerPreference: "high-performance" }}
-      camera={{ position: SHOTS.route.eye, fov: 40, near: 0.3, far: 320 }}
+      camera={{ position: SHOTS.street.eye, fov: 40, near: 0.3, far: 320 }}
       style={{ cursor: target === "none" ? "grab" : "crosshair" }}
     >
       <PerformanceMonitor onDecline={() => setSharpness((s) => Math.max(0.7, s - 0.25))} />
@@ -93,11 +101,11 @@ export default function CityScene({
         <Works city={city} works={interventions} />
         <Water session={session} view={view} layer="live" />
         <Cars session={session} layer="live" />
-        <Rescue session={session} layer="live" />
+        <Rescue session={session} layer="live" direct={direct} />
         <Network
           session={session}
           layer="live"
-          tags={!comparing}
+          tags={showTags && !comparing}
           xray={view === "network"}
           markers={showMarkers}
           nodesPickable={target === "node"}
@@ -112,7 +120,7 @@ export default function CityScene({
           <group ref={before} visible={false}>
             <Water session={session} view={view} layer="before" />
             <Cars session={session} layer="before" />
-            <Rescue session={session} layer="before" />
+            <Rescue session={session} layer="before" direct={direct} />
             <Network
               session={session}
               layer="before"
@@ -137,9 +145,10 @@ export default function CityScene({
         minDistance={5}
         maxDistance={95}
         maxPolarAngle={Math.PI * 0.47}
-        target={SHOTS.route.look}
+        target={SHOTS.street.look}
       />
       <CameraMove shot={shot} />
+      <Ready onReady={onReady} />
     </Canvas>
   );
 }

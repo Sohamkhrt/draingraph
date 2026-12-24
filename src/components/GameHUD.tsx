@@ -5,6 +5,7 @@ import {
   Ambulance,
   Box,
   Building2,
+  ChevronsDown,
   Columns2,
   Container,
   Grid2x2,
@@ -17,6 +18,7 @@ import {
   PlayCircle,
   RotateCcw,
   Shovel,
+  SlidersHorizontal,
   Siren,
   Sprout,
   Trash2,
@@ -32,12 +34,14 @@ import type { Snapshot, Storm } from "@/sim/session";
 import type { InterventionKind } from "@/sim/types";
 import { BudgetCard } from "./hud/BudgetCard";
 import { CompareCard, CompareLabels } from "./hud/ComparePanel";
-import { DemoCard, WelcomeCard } from "./hud/DemoCards";
+import { DemoCard } from "./hud/DemoCards";
+import { IntroOverlay } from "./hud/IntroOverlay";
 import { InfoPanel } from "./hud/InfoPanel";
 import { litres, rupees } from "./hud/format";
 import { ProgressBar } from "./hud/ProgressBar";
 import { SourcesCard } from "./hud/SourcesCard";
 import type { ViewMode } from "./scene/shared";
+import type { IntroView } from "./useIntro";
 import type { DemoView } from "./useGuidedDemo";
 
 export type GameMode = "plan" | "operate";
@@ -69,7 +73,8 @@ export interface HudProps {
   budgetProgress: number | null;
   comparing: boolean;
   demo: DemoView | null;
-  welcome: boolean;
+  /** The opening story, which hides everything else. */
+  intro: IntroView | null;
   onMode: (mode: GameMode) => void;
   onView: (view: ViewMode) => void;
   onTool: (tool: InterventionKind) => void;
@@ -93,6 +98,7 @@ export interface HudProps {
   onComparing: (comparing: boolean) => void;
   onDemo: () => void;
   onExplore: () => void;
+  onReplayIntro: () => void;
 }
 
 const VIEWS: { id: ViewMode; label: string; icon: typeof Box }[] = [
@@ -149,7 +155,26 @@ export default function GameHUD(props: HudProps) {
       onClose={props.onCloseBudget}
     />
   );
+  const [full, setFull] = useState(false);
   const silted = Object.values(data.blockages).filter((b) => b > 0).length;
+
+  const sourcesCard = sources && <SourcesCard onClose={() => setSources(false)} />;
+  if (props.intro) {
+    return (
+      <div className="pointer-events-none absolute inset-0 z-10 select-none">
+        {props.intro.compare && <CompareLabels plan="Road raised" />}
+        <IntroOverlay
+          intro={props.intro}
+          data={data}
+          onPlay={props.onExplore}
+          onReplay={props.onReplayIntro}
+          onDemo={props.onDemo}
+          onSources={() => setSources(true)}
+        />
+        {sourcesCard}
+      </div>
+    );
+  }
 
   return (
     <div className="pointer-events-none absolute inset-0 z-10 select-none">
@@ -170,6 +195,7 @@ export default function GameHUD(props: HudProps) {
           <CompareCard
             data={data}
             storm={props.storm}
+            brief={!full && !demo}
             onReplay={demo ? undefined : props.onReset}
             onClose={demo ? undefined : () => props.onComparing(false)}
           />
@@ -244,12 +270,11 @@ export default function GameHUD(props: HudProps) {
           <DemoCard demo={demo} />
         </div>
       )}
-      {props.welcome && <WelcomeCard onDemo={props.onDemo} onExplore={props.onExplore} />}
-      {sources && <SourcesCard onClose={() => setSources(false)} />}
+      {sourcesCard}
 
       <div
         className={`absolute inset-x-0 bottom-2 flex-col items-center gap-2 px-2 lg:flex-row lg:items-end ${
-          demo || props.welcome ? "hidden" : "flex"
+          demo ? "hidden" : "flex"
         }`}
       >
         <div className="flex w-full min-w-0 flex-col items-center gap-2 lg:w-auto lg:flex-1">
@@ -261,7 +286,34 @@ export default function GameHUD(props: HudProps) {
               {notice ?? hint}
             </p>
           )}
-          <nav className="panel pointer-events-auto flex max-w-full items-stretch gap-1 overflow-x-auto p-1.5 md:flex-wrap md:justify-center">
+          {!full && (
+            <nav className="panel pointer-events-auto flex max-w-full items-stretch gap-1 p-1.5" aria-label="Main tools">
+              <DockButton
+                icon={Ambulance}
+                label="Raise road"
+                sub={rupees(INTERVENTION_INFO.lifeline.cost)}
+                active={mode === "plan" && tool === "lifeline" && !comparing}
+                onClick={() => {
+                  props.onMode("plan");
+                  props.onTool("lifeline");
+                }}
+              />
+              <DockButton icon={Lightbulb} label="Suggest plan" onClick={props.onSuggest} />
+              <DockButton
+                icon={Columns2}
+                label="Before / After"
+                active={comparing}
+                onClick={() => props.onComparing(!comparing)}
+              />
+              <DockButton icon={RotateCcw} label="Restart storm" onClick={props.onReset} />
+              <DockButton icon={SlidersHorizontal} label="All tools" onClick={() => setFull(true)} />
+            </nav>
+          )}
+          <nav
+            aria-label="All tools"
+            className={`panel pointer-events-auto max-w-full items-stretch gap-1 overflow-x-auto p-1.5 md:flex-wrap md:justify-center ${full ? "flex" : "hidden"}`}
+          >
+            <DockButton icon={ChevronsDown} label="Fewer tools" onClick={() => setFull(false)} />
             <DockButton
               icon={Hammer}
               label="Plan & Design"
@@ -321,7 +373,7 @@ export default function GameHUD(props: HudProps) {
           </nav>
         </div>
 
-        <section className="panel pointer-events-auto w-full max-w-80 shrink-0 p-2.5 lg:w-72" aria-label="Storm controls">
+        <section className={`panel pointer-events-auto w-full max-w-80 shrink-0 p-2.5 lg:w-72 ${full ? "" : "hidden"}`} aria-label="Storm controls">
           <label className="block text-xs text-slate-300">
             <span className="flex justify-between">
               Rainfall intensity <b className="tabular-nums text-white">{rain} mm/hr</b>

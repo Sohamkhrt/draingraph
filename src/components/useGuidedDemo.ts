@@ -7,23 +7,13 @@ import { FORECAST_SECONDS } from "@/sim/optimizer";
 import { startPlanner } from "@/sim/plannerClient";
 import type { BudgetPlan } from "@/sim/recommender";
 import { JULY_2005, type SavedSession, type Session, type Snapshot, type Storm } from "@/sim/session";
-import type { Blockages } from "@/sim/types";
 import { litres, minutes, rupees, stormClock } from "./hud/format";
 import type { GameMode } from "./GameHUD";
+import { CHOKED } from "./useIntro";
 import type { Shot } from "./scene/CameraMove";
 import type { ViewMode } from "./scene/shared";
 
 const RAIN = JULY_2005.firstHour;
-/** Silt used by the demo: a badly kept trunk line along Dr Ambedkar Road. */
-const SILT: Blockages = {
-  M06: 0.85,
-  M05: 0.8,
-  M04: 0.7,
-  M07: 0.6,
-  M03: 0.5,
-  M08: 0.5,
-  M16: 0.4,
-};
 const STEPS = 6;
 
 /** What the demo asks the page to show. */
@@ -85,7 +75,7 @@ export function useGuidedDemo({
     setBudget(null);
     setProgress(0);
     setFailed(false);
-    session.restore({ interventions: [], injected: SILT, blockages: SILT });
+    session.restore({ interventions: [], injected: CHOKED, blockages: CHOKED });
     onControls({ rain: RAIN, storm: "july2005", playing: true, speed: 1, holdAt: null });
     onStage({ mode: "plan", view: "standard", compare: false, plan: null, shot: "street" });
     setStep(0);
@@ -93,11 +83,11 @@ export function useGuidedDemo({
     // Work both plans out in the background while the first steps play.
     const fail = () => setFailed(true);
     cancel.current = startPlanner(
-      { kind: "desilt", interventions: [], blockages: SILT, rain: RAIN },
+      { kind: "desilt", interventions: [], blockages: CHOKED, rain: RAIN },
       (message) => {
         if (message.type !== "desilt") return;
         setDispatch(message.plan);
-        const cleared = { ...SILT };
+        const cleared = { ...CHOKED };
         for (const item of message.plan.items) cleared[item.nodeId] = 0;
         cancel.current = startPlanner(
           { kind: "budget", interventions: [], blockages: cleared, rain: RAIN },
