@@ -6,7 +6,6 @@ import * as THREE from "three";
 import type { Layer, Session } from "@/sim/session";
 import { VEHICLES } from "@/sim/traffic";
 import { glowTexture, groundAt, pointAlong, UNIT, Y_SCALE } from "./shared";
-import { RAISED_LIFT } from "./Works";
 
 /** Cars are drawn about twice life size so they read from the air. */
 const PAINT = ["#d9d4c6", "#2b2d31", "#8d1f1f", "#c7a02c", "#31485f", "#8f9499", "#c7a02c"];
@@ -25,7 +24,7 @@ export function Cars({ session, layer }: { session: Session; layer: Layer }) {
 
   useFrame(({ clock }) => {
     const { city } = session;
-    const { traffic, state, raised } = session.layer(layer);
+    const { traffic, state } = session.layer(layer);
     const position = lights.attributes.position as THREE.BufferAttribute;
     const colour = lights.attributes.color as THREE.BufferAttribute;
     const t = clock.elapsedTime;
@@ -46,7 +45,7 @@ export function Cars({ session, layer }: { session: Session; layer: Layer }) {
       const cell = Math.min(79, Math.max(0, Math.floor(z + 40))) * 80 + Math.min(79, Math.max(0, Math.floor(x + 40)));
       const depth = state.waterDepth[cell];
       const float = Math.max(0, depth - 0.35) * Y_SCALE;
-      const y = groundAt(city, x, z) + float + (raised[cell] ? RAISED_LIFT : 0) + 0.02;
+      const y = groundAt(city, x, z) + float + 0.02;
       o.position.set(x, y + 0.055 + (stuck ? Math.sin(t * 1.4 + v) * 0.01 : 0), z);
       o.rotation.set(stuck ? 0.09 * Math.sin(v + t * 0.7) : 0, a, stuck ? 0.12 * Math.cos(v * 2 + t * 0.6) : 0, "YXZ");
       o.updateMatrix();

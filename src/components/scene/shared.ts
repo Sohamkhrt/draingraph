@@ -1,19 +1,8 @@
 import * as THREE from "three";
-import type { ThreeEvent } from "@react-three/fiber";
 import { CELL_METRES, GRID_SIZE, WARD_METRES } from "@/sim/ward";
 import type { City } from "@/sim/types";
 
 export type ViewMode = "standard" | "network" | "zoning";
-
-export type Pick =
-  | { type: "cell"; index: number }
-  | { type: "node"; id: string }
-  | { type: "edge"; id: string };
-
-export interface PickHandlers {
-  onPick: (pick: Pick) => void;
-  onHover: (pick: Pick | null) => void;
-}
 
 /** One world unit is one 20 m cell. Centre of the ward is the origin, x east, z south. */
 export const UNIT = 1 / CELL_METRES;
@@ -26,15 +15,6 @@ export const BUILDING_SCALE = 1.25 * UNIT;
 
 export const worldX = (x: number) => x - HALF;
 export const worldZ = (z: number) => z - HALF;
-
-export function cellFromPoint(px: number, pz: number): number {
-  const clamp = (v: number) => Math.min(GRID_SIZE - 1, Math.max(0, Math.round(v + HALF)));
-  return clamp(pz) * GRID_SIZE + clamp(px);
-}
-
-/** Nodes and pipes win over whatever ground is in front of them. */
-export const hasPriorityHit = (e: ThreeEvent<MouseEvent | PointerEvent>) =>
-  e.intersections.some((i) => i.object.userData.pick);
 
 const CORNERS = GRID_SIZE + 1;
 const heightCache = new WeakMap<City, Float32Array>();
@@ -91,7 +71,7 @@ export const stormUniforms = {
 };
 
 export const loadColour = (load: number, blocked: number) =>
-  load >= 0.95 || blocked >= 0.6 ? "#ff4d4f" : load >= 0.6 || blocked >= 0.25 ? "#ffc53d" : "#3ddc84";
+  load >= 0.95 || blocked >= 0.6 ? "#f43f5e" : load >= 0.6 || blocked >= 0.25 ? "#f59e0b" : "#10b981";
 
 /** Position along a polyline (metres) at distance `d` metres, with heading. */
 export function pointAlong(points: [number, number][], d: number) {

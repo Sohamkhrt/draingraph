@@ -2,95 +2,85 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
-import GameHUD, { type GameMode } from "@/components/GameHUD";
-import { useIntro } from "@/components/useIntro";
-import type { Shot } from "@/components/scene/CameraMove";
-import type { Pick, ViewMode } from "@/components/scene/shared";
-import { useGuidedDemo, type Controls, type Stage } from "@/components/useGuidedDemo";
-import { seededRandom } from "@/sim/ward";
-import { RUNOFF_C } from "@/sim/hydrology";
+import { Briefing, type Preview } from "@/components/hud/Briefing";
+import { Dock } from "@/components/hud/Dock";
+import { money } from "@/components/hud/format";
+import { Scorecard } from "@/components/hud/Scorecard";
+import { SourcesCard } from "@/components/hud/SourcesCard";
+import { SiltToasts, StormHud } from "@/components/hud/StormHud";
+import { TopBar, type Phase } from "@/components/hud/TopBar";
+import { ViewSwitcher } from "@/components/hud/ViewSwitcher";
+import type { ViewMode } from "@/components/scene/shared";
+import { createSound, type Sound } from "@/components/sound";
+import type { ScenarioId } from "@/sim/game";
 import { INTERVENTION_INFO } from "@/sim/interventions";
-import type { DispatchPlan } from "@/sim/optimizer";
-import { startPlanner, type PlannerRequest } from "@/sim/plannerClient";
-import type { BudgetPlan } from "@/sim/recommender";
-import { JULY_2005, Session, type Storm } from "@/sim/session";
-import type { Blockages, InterventionKind, Surface } from "@/sim/types";
+import type { Advice } from "@/sim/notes";
+import { requestAdvice } from "@/sim/notesClient";
+import { Session } from "@/sim/session";
+import type { Intervention, InterventionKind } from "@/sim/types";
 
 const CityScene = dynamic(() => import("@/components/CityScene"), {
   ssr: false,
   loading: () => <p className="grid h-full place-items-center text-slate-300">Building the ward…</p>,
 });
 
-const HUD_INTERVAL_MS = 200;
+/** About 10 HUD updates a second; the 3D scene reads the simulation directly. */
+const HUD_INTERVAL_MS = 100;
+const PREVIEW_SPEED = 8;
 
-const SURFACE_NAMES: Record<Surface, string> = {
-  park: "Park",
-  residential: "Homes",
-  commercial: "Shops and offices",
-  road: "Road",
-  rail: "Railway",
-  open: "Open ground",
-};
-
-function describe(session: Session, pick: Pick | null): string {
-  if (!pick) return "";
-  if (pick.type === "node") {
-    const i = session.city.nodes.findIndex((n) => n.id === pick.id);
-    const node = session.city.nodes[i];
-    const state = session.state.nodes[i];
-    return `${node.id} ${node.name}: load ${Math.round(state.load * 100)}%, silt ${Math.round(
-      (session.blockages[node.id] ?? 0) * 100,
-    )}%`;
+function siteName(session: Session, kind: InterventionKind, target: string): string {
+  const node = (id: string) => session.city.nodes.find((n) => n.id === id)!.name;
+  const info = INTERVENTION_INFO[kind];
+  if (info.target === "node") return node(target);
+  if (info.target === "edge") {
+    const edge = session.city.edges.find((e) => e.id === target)!;
+    return `${node(edge.from)} → ${node(edge.to)}`;
   }
-  if (pick.type === "edge") {
-    const edge = session.city.edges.find((e) => e.id === pick.id)!;
-    return `Pipe ${edge.from} → ${edge.to}: design ${edge.maxCapacity} m³/s`;
-  }
-  const cell = session.city.cells[pick.index];
-  return `${SURFACE_NAMES[cell.surface]} · C=${RUNOFF_C[cell.surface]} · ground ${cell.terrainHeight.toFixed(
-    1,
-  )} m · water ${(session.state.waterDepth[pick.index] * 100).toFixed(0)} cm`;
+  return "100 m site";
 }
 
 export default function Home() {
-  const [session] = useState(() => {
-    const s = new Session();
-    s.configure({ storm: "july2005", speed: 2 });
-    return s;
-  });
+  const [session] = useState(() => new Session());
   const [data, setData] = useState(() => session.snapshot());
-  const [controls, setControls] = useState({ rain: JULY_2005.firstHour, storm: "july2005" as Storm, playing: true, speed: 2 });
-  const [mode, setMode] = useState<GameMode>("plan");
+  const [phase, setPhase] = useState<Phase>("briefing");
+  const [preview, setPreview] = useState<Preview>("off");
+  const [tool, setTool] = useState<InterventionKind>("bioswale");
   const [view, setView] = useState<ViewMode>("standard");
-  const [tool, setTool] = useState<InterventionKind>("lifeline");
-  const [selected, setSelected] = useState<string | null>(null);
-  const [hovered, setHovered] = useState<Pick | null>(null);
+  const [speed, setSpeed] = useState(1);
+  const [hover, setHover] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [plan, setPlan] = useState<DispatchPlan | null>(null);
-  const [progress, setProgress] = useState<number | null>(null);
-  const [budgetPlan, setBudgetPlan] = useState<BudgetPlan | null>(null);
-  const [budgetProgress, setBudgetProgress] = useState<number | null>(null);
-  const [comparing, setComparing] = useState(false);
-  const [shot, setShot] = useState<Shot | null>(null);
+  const [history, setHistory] = useState<Intervention[][]>([]);
+  const [advice, setAdvice] = useState<Advice | null | undefined>(undefined);
+  const [inspecting, setInspecting] = useState(false);
+  const [home, setHome] = useState(0);
   const [ready, setReady] = useState(false);
+  const [sources, setSources] = useState(false);
+  const [soundOn, setSoundOn] = useState(false);
+  const sound = useRef<Sound | null>(null);
   const onReady = useCallback(() => setReady(true), []);
-  /** Abandons a planner run that is no longer wanted. */
-  const cancelJob = useRef<() => void>(() => {});
-  const siltSeed = useRef(11);
 
   const refresh = useCallback(() => setData(session.snapshot()), [session]);
 
-  // Simulation loop: fixed-step physics every frame, throttled React updates.
+  // Fixed-step physics every frame; React only hears about it ten times a second.
   useEffect(() => {
     let frame = 0;
     let last = performance.now();
     let lastHud = last;
     const loop = (now: number) => {
+      const wasRunning = session.playing;
       session.advance((now - last) / 1000);
       last = now;
-      if (now - lastHud >= HUD_INTERVAL_MS) {
+      if (session.takeAlerts().length) sound.current?.alert();
+      sound.current?.rain(Math.min(1, session.rainNow / 95));
+      const ended = wasRunning && session.done;
+      if (ended) session.stop();
+      if (ended || (session.playing && now - lastHud >= HUD_INTERVAL_MS)) {
         lastHud = now;
         refresh();
+      }
+      if (ended) {
+        setPreview((p) => (p === "running" ? "done" : p));
+        setPhase((p) => (p === "storm" ? "results" : p));
       }
       frame = requestAnimationFrame(loop);
     };
@@ -98,236 +88,233 @@ export default function Home() {
     return () => cancelAnimationFrame(frame);
   }, [session, refresh]);
 
+  // The Engineer's Note replays the storm in a worker once the scorecard is up.
+  const graded = phase === "results";
+  useEffect(() => {
+    if (!graded) return;
+    return requestAdvice(
+      { scenarioId: session.scenarioId, works: session.interventions, budget: session.budgetRemaining },
+      setAdvice,
+    );
+  }, [graded, session]);
+
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(null), 2500);
     return () => clearTimeout(timer);
   }, [notice]);
 
-  const update = useCallback(
-    ({ holdAt, ...next }: Partial<Controls>) => {
-      session.configure({ ...next, holdAt });
-      setControls((c) => ({ ...c, ...next }));
+  useEffect(() => () => sound.current?.close(), []);
+
+  const toggleSound = () => {
+    if (soundOn) {
+      sound.current?.close();
+      sound.current = null;
+    } else sound.current = createSound();
+    setSoundOn(!soundOn);
+  };
+
+  /** Dry street, same works. */
+  const toBuild = (scenarioId: ScenarioId = session.scenarioId) => {
+    session.reset(scenarioId);
+    setPhase("build");
+    setPreview("off");
+    setAdvice(undefined);
+    setInspecting(false);
+    setHome((n) => n + 1);
+    refresh();
+  };
+
+  const changeScenario = (id: ScenarioId) => {
+    if (id === session.scenarioId) return;
+    if (phase === "briefing") {
+      session.reset(id);
+      setPreview("off");
       refresh();
-    },
-    [session, refresh],
-  );
-
-  const discardPlan = useCallback(() => {
-    cancelJob.current();
-    setPlan(null);
-    setProgress(null);
-    setBudgetPlan(null);
-    setBudgetProgress(null);
-  }, []);
-
-  const showStage = useCallback(
-    (stage: Stage) => {
-      discardPlan();
-      setMode(stage.mode);
-      setView(stage.view);
-      setComparing(stage.compare);
-      setPlan(stage.plan);
-      setShot(stage.shot);
-      setSelected(null);
-    },
-    [discardPlan],
-  );
-
-  const { demo, start: startDemo } = useGuidedDemo({
-    session,
-    data,
-    controls,
-    onControls: update,
-    onStage: showStage,
-  });
-
-  const { intro, replay, leave } = useIntro(session, data, ready);
-  const leaveIntro = () => {
-    leave();
-    setShot("route");
-    refresh();
-  };
-
-  const changeSilt = (change: () => void) => {
-    discardPlan();
-    change();
-    refresh();
-  };
-
-  const onPick = (pick: Pick) => {
-    if (intro || demo || comparing) return;
-    if (mode === "operate") {
-      if (pick.type === "node") setSelected(pick.id);
       return;
     }
-    const wanted = INTERVENTION_INFO[tool].target;
-    const target =
-      wanted === "tile" && pick.type === "cell"
-        ? String(pick.index)
-        : pick.type !== "cell" && wanted === pick.type
-          ? pick.id
-          : null;
-    if (target === null) return;
-    // Clicking anywhere inside an existing patch removes it.
-    const existing = wanted === "tile" ? session.workCovering(tool, Number(target)) : null;
-    const problem = session.toggleWork(tool, existing ?? target);
+    session.setWorks([]);
+    setHistory([]);
+    toBuild(id);
+  };
+
+  const commit = (change: () => string | null) => {
+    const before = session.interventions;
+    const problem = change();
+    if (!problem && session.interventions !== before) setHistory((h) => [...h, before]);
     setNotice(problem);
-    discardPlan();
     refresh();
   };
 
-  const runPlanner = (kind: PlannerRequest["kind"]) => {
-    discardPlan();
-    const report = kind === "desilt" ? setProgress : setBudgetProgress;
-    report(0);
-    cancelJob.current = startPlanner(
-      {
-        kind,
-        interventions: session.interventions,
-        blockages: session.blockages,
-        rain: controls.storm === "july2005" ? JULY_2005.firstHour : controls.rain || 50,
-      },
-      (message) => {
-        if (message.type === "progress") {
-          report(message.value);
-          return;
-        }
-        report(null);
-        if (message.type === "budget") setBudgetPlan(message.plan);
-        else {
-          setPlan(message.plan);
-          if (message.plan.items.length) setView("network");
-        }
-      },
-      () => {
-        report(null);
-        setNotice("The planner stopped unexpectedly. Please try again.");
-      },
-    );
+  const place = (target: string) => commit(() => session.toggleWork(tool, target));
+
+  const dispatch = (nodeId: string) => {
+    if (phase !== "storm") return;
+    setNotice(session.dispatch(nodeId));
+    refresh();
   };
 
-  const buildPlan = () => {
-    if (!budgetPlan) return;
-    session.setWorks([...session.interventions, ...budgetPlan.works.map((w) => w.work)]);
+  const run = () => {
     session.reset();
-    discardPlan();
-    setView("standard");
-    setComparing(true);
+    session.start(speed);
+    setPhase("storm");
+    setNotice(null);
+    setHover(null);
     refresh();
   };
 
-  const randomSilt = () =>
-    changeSilt(() => {
-      const rand = seededRandom(siltSeed.current++);
-      const map: Blockages = {};
-      const candidates = session.city.nodes.filter((n) => !n.isOutfall);
-      // Always choke the low point so the stress test has something to find.
-      map.M06 = 0.6 + Math.round(rand() * 6) * 0.05;
-      while (Object.keys(map).length < 7) {
-        const node = candidates[Math.floor(rand() * candidates.length)];
-        map[node.id] ??= 0.3 + Math.round(rand() * 12) * 0.05;
-      }
-      session.setBlockages(map);
-    });
+  const startPreview = () => {
+    session.reset();
+    session.start(PREVIEW_SPEED);
+    setPreview("running");
+    refresh();
+  };
 
-  const ranks = Object.fromEntries((plan?.items ?? []).map((item, i) => [item.nodeId, i + 1]));
-  const node = session.city.nodes.find((n) => n.id === selected);
-  // The split view is look-only: a click there has no single ward to act on.
-  const target = intro || demo || comparing ? "none" : mode === "operate" ? "node" : INTERVENTION_INFO[tool].target;
-  const hint = comparing
-    ? "Same storm on both sides. Close Before / After to place works again."
-    : describe(session, hovered) ||
-      (mode === "plan"
-        ? `${INTERVENTION_INFO[tool].blurb} Click a ${
-            target === "edge" ? "pipe" : target === "node" ? "marker" : "tile"
-          }; click again to remove.`
-        : "Click a manhole to choke it, then Optimize Desilting.");
+  const stopPreview = () => {
+    session.reset();
+    setPreview("off");
+    refresh();
+  };
+
+  const comparing = phase === "results" && inspecting;
+  const info = INTERVENTION_INFO[tool];
+  const hint =
+    notice ??
+    (hover
+      ? `${info.label} · ${siteName(session, tool, hover)} · ${
+          session.interventions.some((w) => w.kind === tool && w.target === hover) ? "click to remove" : money(info.cost)
+        }`
+      : "Click a glowing site to build. Click it again to remove.");
 
   return (
-    <main className="relative h-dvh w-full overflow-hidden">
+    <main className="relative h-dvh w-full overflow-hidden tabular-nums">
       <CityScene
         session={session}
         view={view}
-        target={target}
-        showMarkers={mode === "operate" || (INTERVENTION_INFO[tool].target === "node" && !demo && !intro)}
-        showTags={mode === "operate" || view === "network"}
-        comparing={intro ? intro.compare : comparing}
-        shot={intro ? intro.shot : shot}
-        direct={intro !== null}
-        onReady={onReady}
-        selectedNode={selected}
-        ranks={ranks}
+        building={phase === "build" && ready ? tool : null}
         interventions={data.interventions}
-        onPick={onPick}
-        onHover={setHovered}
-      />
-      <GameHUD
-        data={data}
-        mode={mode}
-        view={view}
-        tool={tool}
-        {...controls}
-        hint={hint}
-        notice={notice}
-        selected={
-          node ? { id: node.id, name: node.name, blockage: data.blockages[node.id] ?? 0 } : null
-        }
-        plan={plan}
-        progress={progress}
-        budgetPlan={budgetPlan}
-        budgetProgress={budgetProgress}
         comparing={comparing}
-        demo={demo}
-        intro={ready ? intro : null}
-        onMode={(next) => {
-          setMode(next);
-          if (next === "plan") setSelected(null);
-          discardPlan();
-        }}
-        onView={setView}
-        onTool={(next) => {
-          setTool(next);
-          setComparing(false);
-          // Culverts live underground, so show the pipes.
-          if (next === "culvert") setView("network");
-        }}
-        onRain={(rain) => update({ rain, storm: "steady" })}
-        onStorm={() => {
-          update({ rain: JULY_2005.firstHour, storm: "july2005" });
-          session.reset();
-          refresh();
-        }}
-        onPlaying={(playing) => update({ playing })}
-        onSpeed={(speed) => update({ speed })}
-        onReset={() => {
-          session.reset();
-          refresh();
-        }}
-        onClearWorks={() => changeSilt(() => session.setWorks([]))}
-        onBlockage={(id, value) => changeSilt(() => session.setBlockage(id, value))}
-        onCloseSelected={() => setSelected(null)}
-        onRandomSilt={randomSilt}
-        onClearSilt={() => changeSilt(() => session.setBlockages({}))}
-        onOptimize={() => runPlanner("desilt")}
-        onDispatch={() => {
-          session.desilt(plan?.items.map((i) => i.nodeId) ?? []);
-          refresh();
-        }}
-        onClosePlan={discardPlan}
-        onSuggest={() => runPlanner("budget")}
-        onBuildPlan={buildPlan}
-        onCloseBudget={discardPlan}
-        onComparing={setComparing}
-        onDemo={() => {
-          if (intro) leaveIntro();
-          startDemo();
-        }}
-        onExplore={() => {
-          leaveIntro();
-        }}
-        onReplayIntro={replay}
+        orbit={phase === "briefing" && preview === "off"}
+        alerts={phase === "storm"}
+        home={home}
+        onReady={onReady}
+        onSite={place}
+        onHoverSite={setHover}
+        onDispatch={dispatch}
       />
+
+      <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center gap-2 p-2 select-none sm:p-3">
+        {phase !== "briefing" && (
+          <TopBar
+            phase={phase}
+            scenarioId={session.scenarioId}
+            budget={data.budgetRemaining}
+            sound={soundOn}
+            onScenario={changeScenario}
+            onSound={toggleSound}
+          />
+        )}
+        {phase === "storm" && (
+          <>
+            <StormHud
+              data={data}
+              speed={speed}
+              title={session.scenario.short}
+              onSpeed={(s) => {
+                setSpeed(s);
+                session.setSpeed(s);
+              }}
+            />
+            <SiltToasts data={data} nodes={session.city.nodes} onDispatch={dispatch} />
+            {notice && <p className="glass px-3 py-1 text-xs text-amber-300">{notice}</p>}
+          </>
+        )}
+
+        <div
+          className={`flex min-h-0 w-full flex-1 flex-col items-center ${
+            phase === "briefing" && preview !== "running" ? "justify-center" : phase === "results" && !inspecting ? "justify-center" : "justify-end"
+          }`}
+        >
+          {phase === "briefing" && (
+            <Briefing
+              scenario={session.scenario}
+              preview={preview}
+              data={data}
+              onStart={() => toBuild()}
+              onPreview={startPreview}
+              onBack={stopPreview}
+            />
+          )}
+          {phase === "build" && (
+            <Dock
+              tool={tool}
+              budget={data.budgetRemaining}
+              canUndo={history.length > 0}
+              canClear={data.interventions.length > 0}
+              hint={hint}
+              onTool={(kind) => {
+                setTool(kind);
+                setHover(null);
+              }}
+              onUndo={() => {
+                session.setWorks(history[history.length - 1]);
+                setHistory((h) => h.slice(0, -1));
+                refresh();
+              }}
+              onClear={() =>
+                commit(() => {
+                  session.setWorks([]);
+                  return null;
+                })
+              }
+              onRun={run}
+            />
+          )}
+          {phase === "results" &&
+            (inspecting ? (
+              <div className="glass pointer-events-auto flex items-center gap-3 px-3 py-2 text-xs text-slate-200">
+                <span>
+                  <b className="text-rose-400">Left / top:</b> ₹0 spent. <b className="text-emerald-400">Right / bottom:</b>{" "}
+                  your plan.
+                </span>
+                <button className="btn-primary" onClick={() => setInspecting(false)}>
+                  Back to scorecard
+                </button>
+              </div>
+            ) : (
+              <Scorecard
+                data={data}
+                scenario={session.scenario}
+                advice={advice}
+                onRetry={() => toBuild()}
+                onNext={() => {
+                  session.setWorks([]);
+                  setHistory([]);
+                  toBuild(session.scenarioId === "ward-a" ? "ward-b" : "ward-a");
+                }}
+                onInspect={() => setInspecting(true)}
+              />
+            ))}
+        </div>
+
+        <button
+          className="pointer-events-auto cursor-pointer self-start text-[10px] text-slate-300 underline-offset-2 hover:underline"
+          onClick={() => setSources(true)}
+        >
+          © OpenStreetMap contributors · Sources and estimates
+        </button>
+      </div>
+
+      {phase !== "briefing" && (phase !== "results" || inspecting) && (
+        <div className="pointer-events-none absolute top-1/2 right-2 z-10 -translate-y-1/2 max-sm:top-[55%] sm:right-3">
+          <ViewSwitcher view={view} onView={setView} onHome={() => setHome((n) => n + 1)} />
+        </div>
+      )}
+      {sources && (
+        <div className="absolute inset-0 z-30">
+          <SourcesCard onClose={() => setSources(false)} />
+        </div>
+      )}
     </main>
   );
 }

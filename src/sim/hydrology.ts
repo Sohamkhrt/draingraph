@@ -3,7 +3,7 @@
  * three.js imports, so it runs identically in the browser and in tests.
  */
 import { cellIndex, GRID_SIZE, OUTFALL_CAPACITY } from "./ward";
-import { lifelineCells, patchCells, TANK_VOLUME } from "./interventions";
+import { patchCells, TANK_VOLUME } from "./interventions";
 import type {
   Blockages,
   City,
@@ -38,8 +38,8 @@ const VALUE_PER_M2: Record<Surface, number> = {
 
 const TOTAL_OUTFALL = Object.values(OUTFALL_CAPACITY).reduce((s, v) => s + v, 0);
 const FLOW_COEFF = 0.2; // share of the head difference moved per step (<= 0.25 is stable)
-const SWALE_DEPTH_M = 0.35; // soil + ponding storage per bioswale cell
-const SWALE_RATE = 2.0e-4; // m/s soak-in rate while storage remains
+const SWALE_DEPTH_M = 0.25; // soil + ponding storage per bioswale cell
+const SWALE_RATE = 1.0e-4; // m/s soak-in rate while storage remains
 const TANK_INTAKE = 4; // m³/s drawn from surrounding streets
 const INTAKE_RADIUS = 2;
 
@@ -69,8 +69,6 @@ export interface Model {
   blockage: Float64Array;
   tankNodes: number[];
   tankCells: number[][];
-  /** Cells carried above the flood by a raised road. */
-  raised: Uint8Array;
 }
 
 function cellsAround(x: number, z: number, radius: number): number[] {
@@ -108,18 +106,14 @@ export function buildModel(
 
   const upgraded = new Set<string>();
   const tankIds = new Set<string>();
-  const raised = new Uint8Array(n);
   for (const work of interventions) {
     if (work.kind === "culvert") upgraded.add(work.target);
     else if (work.kind === "tank") tankIds.add(work.target);
-    else if (work.kind === "lifeline") {
-      for (const i of lifelineCells(city, work.target)) raised[i] = 1;
-    }
     else {
       const swale = work.kind === "bioswale";
       for (const i of patchCells(city, Number(work.target))) {
         c[i] = Math.min(c[i], swale ? 0.2 : 0.4);
-        infiltration[i] = swale ? 2.0e-5 : 1.2e-5;
+        infiltration[i] = swale ? 2.0e-5 : 2.5e-5;
         if (swale) swaleCapacity[i] = SWALE_DEPTH_M;
       }
     }
@@ -169,7 +163,6 @@ export function buildModel(
     blockage,
     tankNodes,
     tankCells,
-    raised,
   };
 }
 

@@ -63,7 +63,7 @@ function cellOf(city: City, t: Traffic, v: number): number {
   return s.cells[t.forward[v] ? i : s.cells.length - 1 - i];
 }
 
-export function stepTraffic(city: City, t: Traffic, depth: Float32Array, raised: Uint8Array, dt: number) {
+export function stepTraffic(city: City, t: Traffic, depth: Float32Array, dt: number) {
   const links = streetsAt(city);
   for (let v = 0; v < VEHICLES; v++) {
     const here = cellOf(city, t, v);
@@ -72,7 +72,7 @@ export function stepTraffic(city: City, t: Traffic, depth: Float32Array, raised:
       if (depth[here] < 0.1) t.stranded[v] = 0;
       continue;
     }
-    if (depth[here] > PASSABLE_DEPTH && !raised[here]) {
+    if (depth[here] > PASSABLE_DEPTH) {
       t.stranded[v] = 1;
       continue;
     }
@@ -95,7 +95,7 @@ export function stepTraffic(city: City, t: Traffic, depth: Float32Array, raised:
       t.along[v] = 0;
     }
     const ahead = cellOf(city, t, v);
-    if (ahead !== here && depth[ahead] > PASSABLE_DEPTH && !raised[ahead] && t.random() > RISK) {
+    if (ahead !== here && depth[ahead] > PASSABLE_DEPTH && t.random() > RISK) {
       const length = city.streets[t.street[v]].length;
       t.forward[v] ^= 1;
       t.along[v] = Math.max(0, length - t.along[v]);

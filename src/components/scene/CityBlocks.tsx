@@ -151,7 +151,7 @@ export function Buildings({ city, view }: { city: City; view: ViewMode }) {
     material.needsUpdate = true;
   }, [material, view]);
   // Clicks go to the ground, so tall blocks never swallow them.
-  return <mesh geometry={geometry} material={material} raycast={() => null} />;
+  return <mesh geometry={geometry} material={material} raycast={() => null} castShadow receiveShadow />;
 }
 
 /** Black plastic water tanks and stairheads: no Mumbai roof is without them. */
@@ -369,7 +369,7 @@ export function Trees({ city }: { city: City }) {
     ref.current!.instanceMatrix.needsUpdate = true;
   }, [city, trees]);
   return (
-    <instancedMesh ref={ref} args={[undefined, undefined, trees.length]} frustumCulled={false} raycast={() => null}>
+    <instancedMesh ref={ref} args={[undefined, undefined, trees.length]} frustumCulled={false} raycast={() => null} castShadow>
       <icosahedronGeometry args={[1, 1]} />
       <meshLambertMaterial flatShading />
     </instancedMesh>

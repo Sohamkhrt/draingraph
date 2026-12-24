@@ -9,7 +9,10 @@ import { seededRandom } from "@/sim/ward";
 import { stormUniforms, type ViewMode } from "./shared";
 
 const HAZE = "#4a5661";
+/** Horizon before the monsoon breaks. */
+const CLEAR_HAZE = "#b9a58f";
 const DROPS = 5200;
+const warm = new THREE.Color("#ffd2a1");
 const BOX = 46;
 /** Lightning never comes faster than this, s. */
 const MIN_GAP = 7;
@@ -23,7 +26,7 @@ const skyVertex = /* glsl */ `
   }
 `;
 const skyFragment = /* glsl */ `
-  uniform float uTime, uRain, uFlash;
+  uniform float uTime, uRain, uFlash, uClear;
   uniform vec3 uHaze;
   uniform vec3 uBolt;
   varying vec3 vDir;
@@ -45,6 +48,8 @@ const skyFragment = /* glsl */ `
     float cloud = fbm(plane * 0.9 + uTime * 0.012 + fbm(plane * 1.7 - uTime * 0.008));
     vec3 colour = mix(vec3(0.045, 0.06, 0.085), vec3(0.27, 0.31, 0.36), smoothstep(0.25, 0.85, cloud));
     colour *= 1.0 - 0.3 * uRain;
+    vec3 evening = mix(vec3(0.16, 0.24, 0.42), vec3(0.62, 0.5, 0.45), smoothstep(0.55, 0.9, cloud));
+    colour = mix(colour, evening, uClear);
     colour = mix(uHaze, colour, smoothstep(0.0, 0.16, d.y));
     float near = pow(max(dot(d, uBolt), 0.0), 5.0);
     colour += vec3(0.62, 0.7, 1.0) * uFlash * (0.16 + 0.9 * near) * (0.4 + cloud);
@@ -107,6 +112,10 @@ function boltGeometry(seed: number): { geometry: THREE.BufferGeometry; direction
 export function Storm({ session, view }: { session: Session; view: ViewMode }) {
   const scene = useThree((s) => s.scene);
   const hemi = useRef<THREE.HemisphereLight>(null);
+  const sun = useRef<THREE.DirectionalLight>(null);
+  const haze = useMemo(() => ({ wet: new THREE.Color(HAZE), dry: new THREE.Color(CLEAR_HAZE) }), []);
+  const gl = useThree((s) => s.gl);
+  const frames = useRef(0);
   const strike = useRef<THREE.DirectionalLight>(null);
   const bolt = useRef<THREE.LineSegments>(null);
   const next = useRef({ at: 3, seed: 5, calm: false });
@@ -117,7 +126,7 @@ export function Storm({ session, view }: { session: Session; view: ViewMode }) {
   }, []);
 
   useEffect(() => {
-    scene.fog = new THREE.Fog(plain ? "#1b2430" : HAZE, plain ? 90 : 30, plain ? 220 : 120);
+    scene.fog = new THREE.Fog(plain ? "#1b2430" : HAZE, plain ? 90 : 45, plain ? 220 : 160);
     return () => {
       scene.fog = null;
     };
@@ -131,6 +140,7 @@ export function Storm({ session, view }: { session: Session; view: ViewMode }) {
         uniforms: {
           ...stormUniforms,
           uHaze: { value: new THREE.Color(HAZE) },
+          uClear: { value: 1 },
           uBolt: { value: new THREE.Vector3(0, 0.3, -1) },
         },
         side: THREE.BackSide,
@@ -164,8 +174,18 @@ export function Storm({ session, view }: { session: Session; view: ViewMode }) {
     const t = clock.elapsedTime;
     const u = stormUniforms;
     u.uTime.value = t;
-    const target = Math.min(1, session.rainNow / 150);
+    const target = Math.min(1, session.rainNow / 110);
     u.uRain.value += (target - u.uRain.value) * 0.04;
+    const clear = plain ? 0 : Math.max(0, 1 - u.uRain.value * 4);
+    sky.uniforms.uClear.value = clear;
+    sky.uniforms.uHaze.value.copy(haze.wet).lerp(haze.dry, clear);
+    if (scene.fog instanceof THREE.Fog && !plain) scene.fog.color.copy(sky.uniforms.uHaze.value);
+    if (sun.current) {
+      sun.current.intensity = plain ? 1.2 : 1.1 + 1.6 * clear;
+      sun.current.color.set("#b9cde4").lerp(warm, clear);
+    }
+    // Buildings don't move, so shadows are drawn once after the scene settles.
+    if (++frames.current === 3) gl.shadowMap.needsUpdate = true;
     rain.material.uniforms.uCentre.value.copy(camera.position);
 
     // One soft double flicker per strike, spaced well apart.
@@ -187,14 +207,26 @@ export function Storm({ session, view }: { session: Session; view: ViewMode }) {
     flash *= u.uRain.value > 0.3 && !plain ? 1 : 0;
     u.uFlash.value = flash;
     if (bolt.current) bolt.current.visible = flash > 0.25;
-    if (hemi.current) hemi.current.intensity = plain ? 2.4 : 2.7 - 0.6 * u.uRain.value + flash * 0.8;
+    if (hemi.current) hemi.current.intensity = plain ? 2.4 : 2.4 - 0.7 * u.uRain.value + 0.3 * clear + flash * 0.8;
     if (strike.current) strike.current.intensity = flash * 3.2;
   });
 
   return (
     <group>
       <hemisphereLight ref={hemi} args={["#a9bdd2", "#4a4238", 1.4]} />
-      <directionalLight position={[-30, 40, -22]} intensity={plain ? 1.2 : 1.5} color="#b9cde4" />
+      <directionalLight
+        ref={sun}
+        position={[-30, 36, -18]}
+        castShadow
+        shadow-mapSize={[2048, 2048]}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.04}
+        shadow-camera-left={-46}
+        shadow-camera-right={46}
+        shadow-camera-top={46}
+        shadow-camera-bottom={-46}
+        shadow-camera-far={120}
+      />
       <directionalLight ref={strike} position={[0, 60, -60]} intensity={0} color="#cfdcff" />
       {plain ? (
         <color attach="background" args={["#1b2430"]} />

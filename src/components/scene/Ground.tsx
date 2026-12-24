@@ -7,12 +7,9 @@ import { GRID_SIZE, WARD_METRES } from "@/sim/ward";
 import type { City, Surface } from "@/sim/types";
 import { MAJOR, scene } from "./sceneData";
 import {
-  cellFromPoint,
   cornerHeights,
-  hasPriorityHit,
   SPAN,
   stormUniforms,
-  type PickHandlers,
   type ViewMode,
 } from "./shared";
 
@@ -180,7 +177,7 @@ function texture(el: HTMLCanvasElement, colour: boolean) {
   return t;
 }
 
-export function Ground({ city, view, onPick, onHover }: { city: City; view: ViewMode } & PickHandlers) {
+export function Ground({ city, view }: { city: City; view: ViewMode }) {
   const geometry = useMemo(() => {
     const g = new THREE.PlaneGeometry(SPAN, SPAN, GRID_SIZE, GRID_SIZE);
     g.rotateX(-Math.PI / 2);
@@ -257,17 +254,8 @@ export function Ground({ city, view, onPick, onHover }: { city: City; view: View
       <mesh
         geometry={geometry}
         material={material}
-        onClick={(e) => {
-          if (e.delta > 5 || hasPriorityHit(e)) return;
-          e.stopPropagation();
-          onPick({ type: "cell", index: cellFromPoint(e.point.x, e.point.z) });
-        }}
-        onPointerMove={(e) => {
-          if (hasPriorityHit(e)) return;
-          e.stopPropagation();
-          onHover({ type: "cell", index: cellFromPoint(e.point.x, e.point.z) });
-        }}
-        onPointerOut={() => onHover(null)}
+        raycast={() => null}
+        receiveShadow
       />
       <Skirt city={city} />
     </group>

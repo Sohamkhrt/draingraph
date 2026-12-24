@@ -1,32 +1,24 @@
-# DrainGraph
+# DrainGraph: Beat the Monsoon
 
-**Mumbai's 2005 cloudburst is hitting Hindmata, and an ambulance has to reach KEM Hospital.
-Which drains do you clear, and what do you build, to keep the road open?**
+**You have ₹5 Cr to protect a real Mumbai road before the cloudburst hits.**
 
-DrainGraph is a 3D flood simulator for a real 1.6 km × 1.6 km piece of Mumbai: 1,900 real
-buildings, the real streets and flyovers, and ground levels from satellite data. It runs
-entirely in the browser, with no server, database, accounts, API keys or third-party requests.
+DrainGraph is a 3D urban drainage strategy game set in Hindmata, Mumbai: a real 1.6 km × 1.6 km
+piece of the city with its buildings, streets and ground levels. It runs entirely in the browser,
+with no server, database, accounts, API keys or third-party requests.
 
 Live: https://draingraph.vercel.app
 
-## What it shows
+## The game
 
-The site opens with a 20 second story that plays by itself: the storm hits, the ambulance gets
-stuck, the road is raised, the ambulance gets through. **Try it yourself** then opens a simple
-planner; **All tools** and **Details** show the rest.
+1. **Plan.** Place permeable paving (₹35L), rain gardens (₹50L), detention tanks (₹1.2 Cr) and box
+   culverts (₹90L) on the glowing sites. No rain falls while you think.
+2. **Storm.** A 60 second round is a one hour storm. Twice, silt chokes a drain; send a crew
+   (₹10L) before the water backs up onto the street.
+3. **Results.** A grade from S to F for flood cut (60 points), damage prevented per rupee
+   (25) and sponge-city works (15), measured against the same storm with ₹0 spent. The Engineer's
+   Note replays your storm to find one more work that would have helped.
 
-The longer guided demo plays the rain recorded at Santacruz on 26 July 2005 (190 mm in the first hour)
-on Hindmata with choked drains. In the model:
-
-| After one hour | Do nothing | Clear 5 drains | Spend the budget |
-| --- | --- | --- | --- |
-| Hospital cut off | 50 min | 49 min | **0 min** |
-| Flood water | 1,41,490 m³ | 1,29,821 m³ | 1,10,913 m³ |
-| Estimated damage | ₹26.6 Cr | ₹24.4 Cr | ₹21.0 Cr |
-
-Clearing drains and storing water help, but in a storm this size they only delay the moment the
-road closes. Raising the lowest stretch of Dr Ambedkar Road keeps the ambulance moving.
-The budget is ₹130 crore, what BMC reportedly spent on the Hindmata tanks and pumps.
+Two scenarios: **Ward A** (65 mm/hr) and **Ward B** (95 mm/hr).
 
 ## Run it
 
@@ -44,57 +36,39 @@ npm run lint && npm run typecheck
 Deploy by importing the repository into Vercel; `vercel.json` sets the security headers. On
 another static host, upload `out/` and copy those headers across.
 
-## How to play
-
-These modes are under **All tools**.
-
-| Mode | What to do |
-| --- | --- |
-| Plan & Design | Pick a work, then click a tile (paving, rain garden), a manhole (tank, raised road) or a pipe (culvert). Click again to remove it. |
-| Operate & Fix | Click a manhole and drag the choke slider, or use Random silt. Optimize Desilting ranks the top 5 drains; Dispatch crews clears them. |
-
-**Before / After** shows the same storm on your plan and on a ward where nothing was done.
-**Suggest plan** recommends how to spend the remaining budget. Drag to orbit, right-drag to pan,
-scroll to zoom.
-
 ## How the model works
 
-- **Grid:** 80 × 80 cells of 20 m, fixed 2 s timestep. 1x speed is one simulated minute per second.
+- **Grid:** 80 × 80 cells of 20 m, fixed 2 s timestep. One second on screen is one minute of storm.
+- **Rain:** builds to the scenario's peak by second 22 and eases after second 50.
 - **Runoff:** Rational Method, `Q = C·I·A`. Ponded water also soaks in, faster where `C` is lower.
 - **Surface flow:** each cell moves a share of the head difference to its four neighbours, never
   more than it holds, so depths cannot go negative. Tests check that water is conserved.
 - **Pipes:** 17 manholes draining to two outfalls sized for about 25 mm/hr, the capacity the CAG
   reported. Water a pipe cannot carry comes back up onto the street.
-- **Ambulance:** shortest route over the real street graph that avoids water deeper than 30 cm.
-- **Do nothing:** a second, hidden run of the same storm and silt, for a fair comparison.
-- **Optimize Desilting:** simulates a one hour storm once per choked drain cleared on its own, then
-  ranks by flood volume saved.
-- **Suggest plan:** raises the road where the ambulance route floods, then repeatedly adds the work
-  that prevents the most damage per rupee. A good plan, not a proven optimum. Both planners run in
-  a Web Worker.
+- **Silt:** a choked node takes in and passes on 65% less.
+- **Ambulance:** shortest route to KEM Hospital over the real street graph, avoiding water deeper
+  than 30 cm.
 
 ## What is real and what is estimated
 
-Real: building outlines and heights, streets, flyovers, railway, ground levels at 30 m resolution,
-and the July 2005 rainfall.
+Real: building outlines and heights, streets, flyovers, railway and ground levels at 30 m
+resolution.
 
 Estimated:
 
 - **The drain network.** Mumbai's pipe map is not public, so it is inferred from streets and slopes.
-- **The storm's location.** The rain was measured at Santacruz, about 9 km north. Colaba, to the
-  south, recorded only 74 mm that day. This is a "what if that storm hit Hindmata" test.
+- **The storms, silt events and budget** are game scenarios, not forecasts or a tender.
 - **The low spot** at Hindmata is deepened by up to 1 m, because satellite data smooths it out.
-- **People, traffic, damage and costs** are planning-grade figures. The raised road's ₹20 crore per
-  180 m section is our assumption.
+- **People, traffic, damage and costs** are planning-grade figures.
 
-This is a planning tool for comparing options, not an engineering design or a flood warning.
+This compares options. It is not an engineering design or a flood warning.
 
 ## Sources
 
 Map data © OpenStreetMap contributors (ODbL), Google Open Buildings and TomTom via Overture Maps;
 heights from Google Open Buildings 2.5D Temporal (CC BY 4.0); ground from Copernicus DEM GLO-30.
-Full credits and rebuild steps are in [scripts/data](scripts/data/README.md). Rainfall, drain
-capacity and budget sources are linked inside the app under "What is real and what is estimated".
+Full credits and rebuild steps are in [scripts/data](scripts/data/README.md). Drain
+capacity sources are linked inside the app under "Sources and estimates".
 
 ## Security
 

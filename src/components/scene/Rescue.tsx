@@ -8,7 +8,6 @@ import { HOSPITAL, PASSABLE_DEPTH, PATIENT, type Route } from "@/sim/access";
 import type { Layer, Session } from "@/sim/session";
 import { cellAt } from "@/sim/ward";
 import { glowTexture, groundAt, labelTexture, pointAlong, ribbon, UNIT, Y_SCALE } from "./shared";
-import { RAISED_LIFT } from "./Works";
 
 /** Drawn speed of the ambulance, metres per second of real time. */
 const PACE = 85;
@@ -45,29 +44,16 @@ export function Label({
 /** How fast the ambulance dares to drive through water, 0..1. */
 const caution = (depth: number) => Math.min(1, Math.max(0.12, 1.15 - depth / PASSABLE_DEPTH));
 
-/** On a raised road, or within half a carriageway of one. */
-const onRaised = (x: number, z: number, raised: Uint8Array) =>
-  [[0, 0], [8, 0], [-8, 0], [0, 8], [0, -8]].some(([dx, dz]) => raised[cellAt(x + dx, z + dz)] === 1);
-
 /** Metres along `route` before the water gets too deep, or its full length. */
-function dryDistance(route: Route, depth: Float32Array, raised: Uint8Array): number {
+function dryDistance(route: Route, depth: Float32Array): number {
   for (let d = 0; d < route.metres; d += 8) {
     const { x, z } = pointAlong(route.points, d);
-    if (depth[cellAt(x, z)] > PASSABLE_DEPTH && !onRaised(x, z, raised)) return d;
+    if (depth[cellAt(x, z)] > PASSABLE_DEPTH) return d;
   }
   return route.metres;
 }
 
-export function Rescue({
-  session,
-  layer,
-  direct,
-}: {
-  session: Session;
-  layer: Layer;
-  /** Stay on the main road instead of showing detours. */
-  direct: boolean;
-}) {
+export function Rescue({ session, layer }: { session: Session; layer: Layer }) {
   const { city, accessMap } = session;
   const van = useRef<THREE.Group>(null);
   const red = useRef<THREE.SpriteMaterial>(null);
@@ -76,7 +62,7 @@ export function Rescue({
   const paint = useRef<THREE.MeshBasicMaterial>(null);
   const cross = useRef<THREE.Group>(null);
   const patient = useRef<THREE.Group>(null);
-  const progress = useRef({ route: null as Route | null, raised: null as Uint8Array | null, d: 0, time: 0 });
+  const progress = useRef({ route: null as Route | null, d: 0, time: 0 });
 
   const at = (x: number, z: number, lift = 0): [number, number, number] => [
     x * UNIT,
@@ -85,38 +71,37 @@ export function Rescue({
   ];
 
   useFrame(({ clock }, delta) => {
-    const { access, state, raised } = session.layer(layer);
+    const { access, state } = session.layer(layer);
     const open = access.route !== null;
-    const route = (direct ? null : access.route) ?? accessMap.dry;
+    const route = access.route ?? accessMap.dry;
     const p = progress.current;
     // A replayed storm sends the ambulance off again.
     if (state.time < p.time) p.d = 0;
     p.time = state.time;
-    if (p.route !== route || p.raised !== raised) {
+    if (p.route !== route) {
       p.route = route;
-      p.raised = raised;
       const old = line.current!.geometry;
       line.current!.geometry = ribbon(route.points, 7, (wx, wz) => {
-        return groundAt(city, wx, wz) + 0.06 + (onRaised(wx / UNIT, wz / UNIT, raised) ? RAISED_LIFT : 0);
+        return groundAt(city, wx, wz) + 0.06;
       });
       old.dispose();
       if (p.d > route.metres) p.d = 0;
     }
-    const limit = dryDistance(route, state.waterDepth, raised);
+    const limit = dryDistance(route, state.waterDepth);
     const clear = limit >= route.metres;
     const here = pointAlong(route.points, Math.min(p.d, route.metres));
     const ahead = pointAlong(route.points, Math.min(p.d + 10, route.metres));
     const deep = [here, ahead].some(({ x, z }) => {
-      return state.waterDepth[cellAt(x, z)] > PASSABLE_DEPTH && !onRaised(x, z, raised);
+      return state.waterDepth[cellAt(x, z)] > PASSABLE_DEPTH;
     });
-    if (!deep) p.d += Math.min(delta, 0.1) * PACE * (onRaised(here.x, here.z, raised) ? 1 : caution(state.waterDepth[cellAt(here.x, here.z)]));
+    if (!deep) p.d += Math.min(delta, 0.1) * PACE * caution(state.waterDepth[cellAt(here.x, here.z)]);
     // Arrived: pause at the gate, then run the trip again.
     if (p.d > route.metres + PACE * 1.5) p.d = 0;
     const { x, z, angle } = pointAlong(route.points, Math.min(p.d, route.metres));
     const cell = cellAt(x, z);
     const [wx, wy, wz] = at(x, z);
     const float = Math.max(0, state.waterDepth[cell] - PASSABLE_DEPTH) * Y_SCALE;
-    van.current!.position.set(wx, wy + 0.05 + (onRaised(x, z, raised) ? RAISED_LIFT : float), wz);
+    van.current!.position.set(wx, wy + 0.05 + float, wz);
     van.current!.rotation.y = angle;
 
     const blink = Math.sin(clock.elapsedTime * 7) > 0;
@@ -166,7 +151,7 @@ export function Rescue({
         <Label text="✕ Road under water" position={[0, 0.5, 0]} background="rgba(200,24,24,0.95)" />
       </group>
       <group ref={patient}>
-        <Label text="Patient" position={at(PATIENT.x, PATIENT.z - 30, 2)} background="rgba(180,83,9,0.95)" />
+        <Label text="Ambulance" position={at(PATIENT.x, PATIENT.z - 30, 2)} background="rgba(180,83,9,0.95)" />
       </group>
       <Label text="✚ KEM Hospital" position={at(HOSPITAL.x + 20, HOSPITAL.z + 30, 3)} background="rgba(5,122,85,0.95)" />
     </group>

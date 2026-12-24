@@ -1,16 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { AccessMap, PASSABLE_DEPTH } from "../src/sim/access";
 import { buildModel, createState, floodedVolume, step } from "../src/sim/hydrology";
-import { BUDGET, lifelineCells, spent, toggleIntervention } from "../src/sim/interventions";
-import { runPlan } from "../src/sim/optimizer";
-import { JULY_2005, Session } from "../src/sim/session";
+import { BUDGET, spent, toggleIntervention } from "../src/sim/interventions";
 import type { Blockages, Intervention } from "../src/sim/types";
 import { cellIndex, loadCity } from "../src/sim/ward";
 
 const city = loadCity();
-/** Same silt as the guided demo. */
+/** A badly kept trunk line. */
 const SILT: Blockages = { M06: 0.85, M05: 0.8, M04: 0.7, M07: 0.6, M03: 0.5, M08: 0.5, M16: 0.4 };
-const LIFELINE = ["M05", "M06", "M07"];
 
 function storm(rain: number, works: Intervention[] = [], silt: Blockages = {}, steps = 900) {
   const model = buildModel(city, works, silt);
@@ -68,7 +65,6 @@ describe("hydrology", () => {
       work("tank", "M06"),
       work("bioswale", HOLLOW),
       work("culvert", "M05-M06"),
-      work("lifeline", "M06"),
     ];
     const run = storm(200, works, SILT, 1800);
     for (const depth of run.state.waterDepth) {
@@ -106,22 +102,12 @@ describe("hydrology", () => {
     expect(storm(190, [work(kind, target)]).volume).toBeLessThan(storm(190).volume);
   });
 
-  it("raised roads let ambulances pass but drain nothing", () => {
-    const works = LIFELINE.map((id) => work("lifeline", id));
-    expect(storm(70, works).volume).toBeCloseTo(storm(70).volume, 6);
-  });
-});
-
 describe("route to KEM Hospital", () => {
   const map = new AccessMap(city);
 
-  it("never crosses deep water unless the road is raised", () => {
+  it("is cut off by deep water", () => {
     const { state } = storm(190, [], {}, 1800);
     expect(map.route(state.waterDepth)).toBeNull();
-    const raised = new Uint8Array(city.cells.length);
-    for (const id of LIFELINE) for (const c of lifelineCells(city, id)) raised[c] = 1;
-    const route = map.route(state.waterDepth, raised)!;
-    expect(route.metres).toBeCloseTo(map.dry.metres, 3);
   });
 
   it("detours around a flooded street when there is another way", () => {
@@ -143,50 +129,9 @@ describe("budget", () => {
       if (result.ok) list = result.list;
     }
     expect(spent(list)).toBeLessThanOrEqual(BUDGET);
-    expect(list).toHaveLength(3);
+    expect(list).toHaveLength(4);
     const removed = toggleIntervention(city, list, "tank", list[0].target);
-    expect(removed.ok && removed.list).toHaveLength(2);
+    expect(removed.ok && removed.list).toHaveLength(3);
   });
 });
-
-describe("desilting optimizer", () => {
-  it("ranks by flood volume saved and reports the combined effect", () => {
-    const plan = runPlan(city, [], SILT, 190);
-    const saved = plan.items.map((i) => i.volumeSaved);
-    expect(saved).toEqual([...saved].sort((a, b) => b - a));
-    expect(plan.clearedVolume).toBeLessThan(plan.baselineVolume);
-    expect(plan.reductionPct).toBeGreaterThan(5);
-  });
-});
-
-describe("26 July 2005", () => {
-  it("adds up to the Santacruz record", () => {
-    // 481.2 mm fell in the four hours to 18:30.
-    expect(JULY_2005.firstHour + JULY_2005.after * (JULY_2005.hours - 1)).toBeCloseTo(481.2, 0);
-  });
-
-  it("cuts the hospital off when nothing is done, and raised roads keep it open", () => {
-    const session = new Session();
-    session.configure({ storm: "july2005" });
-    session.setBlockages(SILT);
-    session.setWorks(LIFELINE.map((id) => work("lifeline", id)));
-    session.reset();
-    for (let i = 0; i < 1800; i++) session.tick();
-    const snap = session.snapshot();
-    expect(snap.timeSeconds).toBe(3600);
-    expect(snap.before.timeSeconds).toBe(3600);
-    expect(snap.before.access.cutAt).toBeLessThan(15 * 60);
-    expect(snap.before.access.cutSeconds).toBeGreaterThan(40 * 60);
-    expect(snap.access.cutAt).toBeNull();
-    expect(snap.vehiclesStranded).toBeLessThan(snap.before.vehiclesStranded);
-    expect(session.layer("before").works).toHaveLength(0);
-    expect(session.layer("before").blockages.M06).toBe(0.85);
-  });
-
-  it("holds the storm clock where it is told to", () => {
-    const session = new Session();
-    session.configure({ storm: "july2005", holdAt: 600 });
-    for (let i = 0; i < 300; i++) session.advance(0.1);
-    expect(session.snapshot().timeSeconds).toBe(600);
-  });
 });

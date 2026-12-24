@@ -7,9 +7,7 @@ const LINKS: [string, string, string][] = [
   ["Shops and offices", "Overture Maps places: Meta, Microsoft, Foursquare, AllThePlaces and others", "https://docs.overturemaps.org/attribution/"],
   ["Building heights", "Google Open Buildings 2.5D Temporal, 2023 (CC BY 4.0)", "https://sites.research.google/gr/open-buildings/temporal/"],
   ["Ground levels", "Copernicus DEM GLO-30, © DLR 2010–2014 and © Airbus Defence and Space 2014–2018, provided under Copernicus by the EU and ESA", "https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM"],
-  ["26 July 2005 rain and tide", "National Institute of Disaster Management journal, 2009", "https://nidm.gov.in/journal/PDF/Journal/Journal20092/Journal20092b.pdf"],
   ["Drains carry about 25 mm/hr", "Comptroller and Auditor General, reported by Scroll, 2019", "https://scroll.in/latest/929249"],
-  ["₹130 crore tanks and pumps", "Free Press Journal, 2023", "https://www.freepressjournal.in/mumbai/mumbai-bmc-increases-capacity-of-dadar-underground-water-tank-to-prevent-monsoon-flooding"],
   ["Why Hindmata floods", "Citizen Matters, 2022", "https://citizenmatters.in/hindmata-junction-mumbai-flooding-bmc/"],
 ];
 
@@ -42,8 +40,7 @@ export function SourcesCard({ onClose }: { onClose: () => void }) {
         <h3 className="mt-4 font-bold text-white">Estimated by us</h3>
         <ul className="mt-1 list-disc space-y-1 pl-5 text-xs text-slate-300">
           <li>The drain network. Mumbai doesn’t publish its pipes, so ours are inferred from the streets and slopes.</li>
-          <li>The July 2005 rain was measured at Santacruz, about 9 km north. Colaba, to the south, recorded only 74 mm that day. We ask what happens if the Santacruz storm hits Hindmata.</li>
-          <li>Today’s buildings and roads stand in for those of 2005.</li>
+          <li>The two storms (65 and 95 mm/hr), the silt events and the ₹5 Cr budget are game scenarios, not forecasts or a real tender.</li>
           <li>Ground under the buildings is worked out from satellite heights, and the low spot at Hindmata is deepened by up to 1 m to match flood reports.</li>
           <li>Residents are spread by floor area at 29,800 per km², from the ward’s 1991 census count.</li>
           <li>Traffic is illustrative. Work costs and damage are planning-grade figures, not quotes.</li>

@@ -6,33 +6,32 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { OrbitControls } from "three-stdlib";
 
-export type Shot = "street" | "route";
+export type Shot = "overview";
 type Point = [number, number, number];
 
+/** Looking down Dr Ambedkar Road: every build site in view, Hindmata in front. */
 export const SHOTS: Record<Shot, { eye: Point; look: Point }> = {
-  /** Low over Dr Ambedkar Road at Hindmata, where the water collects. */
-  street: { eye: [2.5, 4.6, -7], look: [-4.5, 0.2, 5] },
-  /** The whole trip, Hindmata in front and KEM Hospital behind. */
-  route: { eye: [0, 16, -18], look: [-1, 0, 11] },
+  overview: { eye: [-2, 36, -30], look: [-3, 0, 5] },
 };
 const SECONDS = 1.6;
 
-export function CameraMove({ shot }: { shot: Shot | null }) {
+/** A new `trigger` value sends the camera to the shot again. */
+export function CameraMove({ shot, trigger }: { shot: Shot; trigger: number }) {
   const controls = useThree((s) => s.controls) as OrbitControls | null;
   const camera = useThree((s) => s.camera);
   const move = useRef<{ t: number; eye: THREE.Vector3; look: THREE.Vector3 } | null>(null);
 
   useEffect(() => {
-    if (!shot || !controls) return;
+    if (!trigger || !controls) return;
     move.current = { t: 0, eye: camera.position.clone(), look: controls.target.clone() };
     const stop = () => (move.current = null);
     controls.addEventListener("start", stop);
     return () => controls.removeEventListener("start", stop);
-  }, [shot, controls, camera]);
+  }, [shot, trigger, controls, camera]);
 
   useFrame((_, delta) => {
     const m = move.current;
-    if (!m || !shot || !controls) return;
+    if (!m || !controls) return;
     m.t = Math.min(1, m.t + Math.min(delta, 0.1) / SECONDS);
     const k = m.t * m.t * (3 - 2 * m.t);
     camera.position.lerpVectors(m.eye, new THREE.Vector3(...SHOTS[shot].eye), k);

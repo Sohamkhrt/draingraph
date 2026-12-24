@@ -53,7 +53,7 @@ export class AccessMap {
   }
 
   /** Shortest route that stays out of deep water, or null when the hospital is cut off. */
-  route(depth: Float32Array | null, raised?: Uint8Array): Route | null {
+  route(depth: Float32Array | null): Route | null {
     const { streets, corners } = this.city;
     const dist = new Float64Array(corners.length).fill(Infinity);
     const via = new Int32Array(corners.length).fill(-1);
@@ -71,7 +71,7 @@ export class AccessMap {
         const street = streets[link.street];
         const length = dist[at] + street.length;
         if (length >= dist[link.to]) continue;
-        if (depth && street.cells.some((c) => depth[c] > PASSABLE_DEPTH && !raised?.[c])) continue;
+        if (depth && street.cells.some((c) => depth[c] > PASSABLE_DEPTH)) continue;
         dist[link.to] = length;
         via[link.to] = link.street;
       }
