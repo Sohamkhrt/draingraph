@@ -1,75 +1,57 @@
 /**
- * One round of the game: the player's ward plus a ₹0 shadow run of the same storm.
- * Framework agnostic; React only reads snapshots of it.
+ * One storm over three wards at once: the old drains, today's with tanks, and the proposal.
+ * Framework agnostic; React only reads it.
  */
-import { SCENARIOS, SILT_CHOKE, STORM_SECONDS, rainAt, type Result, type ScenarioId, type SiltEvent } from "./game";
-import { buildModel, computeMetrics, createState, FIXED_DT, step, type Model } from "./hydrology";
-import { BUDGET, spent, toggleIntervention } from "./interventions";
+import { proposal, rainAt, STORM_SECONDS, TODAY } from "./concept";
+import { buildModel, createState, FIXED_DT, step, type Model } from "./hydrology";
 import { createTraffic, stepTraffic, type Traffic } from "./traffic";
 import { loadCity } from "./ward";
-import type { Blockages, Intervention, InterventionKind, Metrics, SimulationState } from "./types";
+import type { Intervention, SimulationState } from "./types";
 
-/** Storm seconds per real second at 1x. */
-export const BASE_RATE = 60;
-const CHECK_SECONDS = 20;
+/** Storm seconds per real second. */
+export const BASE_RATE = 120;
 
-/** One ward under one storm. */
+/** "old" is pipes alone, "today" adds the two tanks, "new" adds the sponge blocks. */
+export type Layer = "old" | "today" | "new";
+
 interface Run {
   model: Model;
   state: SimulationState;
   traffic: Traffic;
-  blockages: Blockages;
-  peakVolume: number;
-  peakAreaPct: number;
+  works: Intervention[];
 }
 
-export interface Snapshot extends Metrics, Result {
-  rain: number;
-  budgetRemaining: number;
-  interventions: Intervention[];
-  blockages: Blockages;
-  peakAreaPct: number;
-  /** Pipes being asked to carry at least all they can, by edge id. */
-  fullPipes: string[];
-  done: boolean;
-}
-
-/** "live" is the player's ward; "before" is the ₹0 shadow run. */
-export type Layer = "live" | "before";
+/** A street cell counts as flooded above this depth, m: about ankle deep. */
+const ANKLE = 0.15;
 
 export class Session {
   readonly city = loadCity();
-  scenarioId: ScenarioId = "ward-a";
-  interventions: Intervention[] = [];
+  peak = 65;
   playing = false;
-  speed = 1;
-  /** Bumped whenever works or silt change, so the 3D scene can rebuild. */
-  revision = 0;
-  /** Silt events that have happened and not yet been announced to the player. */
-  private alerts: SiltEvent[] = [];
-  private live!: Run;
-  private shadow!: Run;
+  private runs!: Record<Layer, Run>;
   private accumulator = 0;
 
   constructor() {
     this.reset();
   }
 
-  get scenario() {
-    return SCENARIOS[this.scenarioId];
+  /** The run the camera is showing. */
+  shown: Layer = "old";
+
+  show(which: Layer) {
+    this.shown = which;
   }
 
   get state(): SimulationState {
-    return this.live.state;
+    return this.runs[this.shown].state;
   }
 
   get done(): boolean {
-    return this.live.state.time >= STORM_SECONDS;
+    return this.state.time >= STORM_SECONDS;
   }
 
-  /** Rain falling right now, mm/hr. Dry until the storm is started. */
   get rainNow(): number {
-    return this.playing ? rainAt(this.scenario.peak, this.live.state.time) : 0;
+    return this.playing ? rainAt(this.peak, this.state.time) : 0;
   }
 
   private newRun(works: Intervention[]): Run {
@@ -77,128 +59,63 @@ export class Session {
       model: buildModel(this.city, works, {}),
       state: createState(this.city),
       traffic: createTraffic(this.city),
-      blockages: {},
-      peakVolume: 0,
-      peakAreaPct: 0,
+      works,
     };
   }
 
-  /** Back to a dry street with clean drains. Works stay in place. */
-  reset(scenarioId: ScenarioId = this.scenarioId) {
-    this.scenarioId = scenarioId;
-    this.live = this.newRun(this.interventions);
-    this.shadow = this.newRun([]);
+  /** Back to dry streets. */
+  reset(peak: number = this.peak) {
+    this.peak = peak;
+    this.runs = { old: this.newRun([]), today: this.newRun(TODAY), new: this.newRun(proposal(this.city)) };
     this.playing = false;
     this.accumulator = 0;
-    this.alerts = [];
-    this.revision++;
   }
 
-  private rebuild(run: Run, works: Intervention[]) {
-    run.model = buildModel(this.city, works, run.blockages);
-    this.revision++;
-  }
-
-  get budgetRemaining(): number {
-    return BUDGET - spent(this.interventions);
-  }
-
-  toggleWork(kind: InterventionKind, target: string): string | null {
-    const result = toggleIntervention(this.city, this.interventions, kind, target);
-    if (!result.ok) return result.reason;
-    this.setWorks(result.list);
-    return null;
-  }
-
-  setWorks(works: Intervention[]) {
-    this.interventions = works;
-    this.rebuild(this.live, works);
-  }
-
-  /** Clears one choked drain. */
-  dispatch(nodeId: string) {
-    if (!(this.live.blockages[nodeId] > 0)) return;
-    this.live.blockages = { ...this.live.blockages, [nodeId]: 0 };
-    this.rebuild(this.live, this.interventions);
-  }
-
-  /** Starts the rain at the given speed. */
-  start(speed: number) {
-    this.speed = speed;
+  start() {
     this.playing = true;
-  }
-
-  setSpeed(speed: number) {
-    this.speed = speed;
-  }
-
-  stop() {
-    this.playing = false;
-  }
-
-  takeAlerts(): SiltEvent[] {
-    const out = this.alerts;
-    this.alerts = [];
-    return out;
   }
 
   /** Advances by wall-clock seconds using fixed steps. */
   advance(realSeconds: number) {
     if (!this.playing) return;
     // Cap the backlog so a background tab doesn't freeze the page on return.
-    this.accumulator += Math.min(realSeconds, 0.1) * BASE_RATE * this.speed;
+    this.accumulator += Math.min(realSeconds, 0.1) * BASE_RATE;
     while (this.accumulator >= FIXED_DT && !this.done) {
       this.accumulator -= FIXED_DT;
       this.tick();
     }
+    if (this.done) this.playing = false;
   }
 
   tick() {
-    const time = this.live.state.time;
-    for (const event of this.scenario.events) {
-      if (time !== event.at * BASE_RATE) continue;
-      for (const run of [this.live, this.shadow]) {
-        run.blockages = { ...run.blockages, [event.nodeId]: SILT_CHOKE };
-        this.rebuild(run, run === this.live ? this.interventions : []);
-      }
-      this.alerts.push(event);
-    }
-    const rain = rainAt(this.scenario.peak, time);
-    for (const run of [this.live, this.shadow]) {
+    const rain = rainAt(this.peak, this.state.time);
+    for (const run of Object.values(this.runs)) {
       step(run.model, run.state, rain);
       stepTraffic(this.city, run.traffic, run.state.waterDepth, FIXED_DT);
-      if (run.state.time % CHECK_SECONDS !== 0) continue;
-      const metrics = computeMetrics(run.model, run.state, rain);
-      run.peakVolume = Math.max(run.peakVolume, metrics.floodedVolume);
-      run.peakAreaPct = Math.max(run.peakAreaPct, metrics.floodedAreaPct);
     }
   }
 
   layer(which: Layer) {
-    const run = which === "live" ? this.live : this.shadow;
-    const { state, traffic, blockages } = run;
-    return { state, traffic, blockages, works: which === "live" ? this.interventions : [] };
+    return this.runs[which];
   }
 
+  /** Street area that has been more than ankle deep, hectares, and the deepest it got, m. */
+  flooded(which: Layer): { hectares: number; deepest: number } {
+    const { peakDepth } = this.runs[which].state;
+    let cells = 0;
+    let deepest = 0;
+    this.city.cells.forEach((cell, i) => {
+      if (cell.surface !== "road") return;
+      if (peakDepth[i] > ANKLE) cells++;
+      deepest = Math.max(deepest, peakDepth[i]);
+    });
+    return { hectares: (cells * this.city.grid.cellMetres ** 2) / 10_000, deepest };
+  }
+
+  /** Pipes being asked to carry at least all they can, by edge id. */
   fullPipes(which: Layer): string[] {
-    const { nodes } = this.layer(which).state;
+    const { nodes } = this.runs[which].state;
     const index = new Map(this.city.nodes.map((node, i) => [node.id, i]));
     return this.city.edges.filter((edge) => nodes[index.get(edge.from)!].load >= 1).map((edge) => edge.id);
-  }
-
-  snapshot(): Snapshot {
-    const metrics = computeMetrics(this.live.model, this.live.state, this.rainNow);
-    return {
-      ...metrics,
-      rain: this.rainNow,
-      budgetRemaining: this.budgetRemaining,
-      interventions: this.interventions,
-      blockages: this.live.blockages,
-      peakAreaPct: this.live.peakAreaPct,
-      fullPipes: this.fullPipes("live"),
-      volume: this.live.peakVolume,
-      baselineVolume: this.shadow.peakVolume,
-      done: this.done,
-    };
   }
 }

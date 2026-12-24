@@ -3,7 +3,7 @@
  * three.js imports, so it runs identically in the browser and in tests.
  */
 import { cellIndex, GRID_SIZE, OUTFALL_CAPACITY } from "./ward";
-import { patchCells, TANK_VOLUME } from "./interventions";
+import { blockCells, SPONGE_MM, TANK_M3 } from "./concept";
 import type {
   Blockages,
   City,
@@ -38,7 +38,6 @@ const VALUE_PER_M2: Record<Surface, number> = {
 
 const TOTAL_OUTFALL = Object.values(OUTFALL_CAPACITY).reduce((s, v) => s + v, 0);
 const FLOW_COEFF = 0.2; // share of the head difference moved per step (<= 0.25 is stable)
-const SWALE_DEPTH_M = 0.25; // soil + ponding storage per bioswale cell
 const SWALE_RATE = 1.0e-4; // m/s soak-in rate while storage remains
 const TANK_INTAKE = 4; // m³/s drawn from surrounding streets
 const INTAKE_RADIUS = 2;
@@ -104,18 +103,11 @@ export function buildModel(
     height[i] = cell.terrainHeight;
   });
 
-  const upgraded = new Set<string>();
   const tankIds = new Set<string>();
   for (const work of interventions) {
-    if (work.kind === "culvert") upgraded.add(work.target);
-    else if (work.kind === "tank") tankIds.add(work.target);
-    else {
-      for (const i of patchCells(city, Number(work.target))) {
-        c[i] = Math.min(c[i], 0.2);
-        infiltration[i] = 2.0e-5;
-        swaleCapacity[i] = SWALE_DEPTH_M;
-      }
-    }
+    if (work.kind === "tank") tankIds.add(work.target);
+    // A sponge block holds its first rain on the spot; it soaks in like a rain garden.
+    else for (const i of blockCells(Number(work.target))) swaleCapacity[i] = SPONGE_MM / 1000;
   }
 
   const index = new Map(city.nodes.map((node, i) => [node.id, i]));
@@ -133,7 +125,7 @@ export function buildModel(
     const from = index.get(edge.from)!;
     downstream[from] = index.get(edge.to)!;
     outflow[from] =
-      edge.maxCapacity * (upgraded.has(edge.id) ? 2 : 1) * (1 - blockage[from]);
+      edge.maxCapacity * (1 - blockage[from]);
   }
 
   // Upstream-first order (deepest nodes in the tree go first).
@@ -274,7 +266,7 @@ export function step(
 
   // 3. Detention tanks skim nearby ponding.
   model.tankNodes.forEach((node, t) => {
-    const room = TANK_VOLUME - state.tankStored[node];
+    const room = TANK_M3[model.city.nodes[node].id] - state.tankStored[node];
     state.tankStored[node] += withdraw(
       depth,
       model.tankCells[t],
@@ -316,7 +308,7 @@ export function step(
     if (excess > 0) {
       s.stored -= excess;
       if (tanks.has(i)) {
-        const kept = Math.min(excess, TANK_VOLUME - state.tankStored[i]);
+        const kept = Math.min(excess, TANK_M3[node.id] - state.tankStored[i]);
         state.tankStored[i] += kept;
         excess -= kept;
       }
@@ -385,8 +377,6 @@ export function computeMetrics(
     const base = Math.min(node.intakeCapacity, edge?.maxCapacity ?? OUTFALL_CAPACITY[node.id]);
     design += base;
     healthy += Math.min(node.intakeCapacity * (1 - model.blockage[i]), model.outflow[i]);
-    // Upgrades raise conveyance beyond what the gullies alone can deliver.
-    if (edge && model.outflow[i] > edge.maxCapacity) healthy += base * 0.4;
   });
   const capacity = TOTAL_OUTFALL * (healthy / design);
   return {

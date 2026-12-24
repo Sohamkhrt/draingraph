@@ -6,7 +6,7 @@ export type Surface =
   | "open"
   | "rail";
 
-export type InterventionKind = "bioswale" | "tank" | "culvert";
+export type InterventionKind = "sponge" | "tank";
 
 export interface GridSpec {
   /** Cells per side. */
@@ -66,11 +66,10 @@ export interface City {
   streets: StreetEdge[];
 }
 
-/** A capital work. `target` is a cell index, a node id or an edge id depending on `kind`. */
+/** A change to the ward. `target` is a block centre cell for sponge, a node id for a tank. */
 export interface Intervention {
   kind: InterventionKind;
   target: string;
-  cost: number;
 }
 
 /** Node id -> blockage factor, 0 (clean) to 0.9 (choked). */

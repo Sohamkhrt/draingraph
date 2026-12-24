@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { buildModel, createState, floodedVolume, step } from "../src/sim/hydrology";
-import { BUDGET, spent, toggleIntervention } from "../src/sim/interventions";
 import type { Blockages, Intervention } from "../src/sim/types";
 import { cellIndex, loadCity } from "../src/sim/ward";
 
@@ -28,7 +27,6 @@ function balanceError({ state }: ReturnType<typeof storm>): number {
 const work = (kind: Intervention["kind"], target: string): Intervention => ({
   kind,
   target,
-  cost: 1,
 });
 /** A ponding, non-railway tile beside St Xavier's Ground. */
 const HOLLOW = (() => {
@@ -62,8 +60,7 @@ describe("hydrology", () => {
   it("conserves water and never goes negative or NaN under an extreme storm", () => {
     const works = [
       work("tank", "M06"),
-      work("bioswale", HOLLOW),
-      work("culvert", "M05-M06"),
+      work("sponge", HOLLOW),
     ];
     const run = storm(200, works, SILT, 1800);
     for (const depth of run.state.waterDepth) {
@@ -93,24 +90,9 @@ describe("hydrology", () => {
 
   it.each([
     ["tank", "M06"],
-    ["culvert", "M09-OUT"],
-    ["bioswale", HOLLOW],
+    ["sponge", HOLLOW],
   ] as const)("%s reduces flooding", (kind, target) => {
     // Pipes only matter once they run full, so test in the 2005 hour.
     expect(storm(190, [work(kind, target)]).volume).toBeLessThan(storm(190).volume);
   });
-
-describe("budget", () => {
-  it("refuses overspend and refunds on removal", () => {
-    let list: Intervention[] = [];
-    for (const node of city.nodes) {
-      const result = toggleIntervention(city, list, "tank", node.id);
-      if (result.ok) list = result.list;
-    }
-    expect(spent(list)).toBeLessThanOrEqual(BUDGET);
-    expect(list).toHaveLength(3);
-    const removed = toggleIntervention(city, list, "tank", list[0].target);
-    expect(removed.ok && removed.list).toHaveLength(2);
-  });
-});
 });

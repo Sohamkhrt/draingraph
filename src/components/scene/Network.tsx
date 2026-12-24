@@ -4,7 +4,7 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { TANK_VOLUME } from "@/sim/interventions";
+import { TANK_M3 } from "@/sim/concept";
 import type { Layer, Session } from "@/sim/session";
 import type { DrainNode, PipeEdge } from "@/sim/types";
 import { groundY, loadColour, worldX, worldZ } from "./shared";
@@ -36,7 +36,6 @@ export function Network(props: Props) {
 }
 
 function Pipe({
-  edge,
   from,
   to,
   session,
@@ -45,7 +44,6 @@ function Pipe({
 }: Props & { edge: PipeEdge; from: { node: DrainNode; index: number }; to: DrainNode }) {
   const material = useRef<THREE.MeshBasicMaterial>(null);
   const pulse = useRef<THREE.Mesh>(null);
-  const upgraded = session.layer(layer).works.some((w) => w.kind === "culvert" && w.target === edge.id);
 
   const { start, end, mid, quaternion, length } = useMemo(() => {
     const lift = xray ? 0.45 : -0.8;
@@ -64,34 +62,24 @@ function Pipe({
   }, [session, from, to, xray]);
 
   useFrame(({ clock }) => {
-    const { state: run, blockages } = session.layer(layer);
+    const { state: run } = session.layer(layer);
     const state = run.nodes[from.index];
-    material.current?.color.set(loadColour(state.load, blockages[from.node.id] ?? 0));
+    material.current?.color.set(loadColour(state.load, 0));
     if (pulse.current) {
       pulse.current.visible = xray && state.load > 0.02;
       pulse.current.position.lerpVectors(start, end, (clock.elapsedTime * 0.45) % 1);
     }
   });
 
-  if (!xray && !upgraded) return null;
-  const radius = upgraded ? 0.38 : 0.2;
+  if (!xray) return null;
+  const radius = 0.2;
 
   return (
     <group>
       <mesh position={mid} quaternion={quaternion} renderOrder={10}>
-        {upgraded ? (
-          <boxGeometry args={[radius * 2, length, radius * 2]} />
-        ) : (
-          <cylinderGeometry args={[radius, radius, length, 8]} />
-        )}
+        <cylinderGeometry args={[radius, radius, length, 8]} />
         <meshBasicMaterial ref={material} depthTest={!xray} transparent opacity={0.92} />
       </mesh>
-      {upgraded && (
-        <mesh position={mid} quaternion={quaternion} renderOrder={11}>
-          <boxGeometry args={[radius * 2.5, length * 0.98, radius * 2.5]} />
-          <meshBasicMaterial color="#06b6d4" wireframe depthTest={!xray} />
-        </mesh>
-      )}
       <mesh ref={pulse} renderOrder={12}>
         <sphereGeometry args={[radius * 1.5, 8, 8]} />
         <meshBasicMaterial color="#e6fbff" depthTest={false} transparent opacity={0.9} />
@@ -108,16 +96,16 @@ function Manhole({ node, index, session, layer, xray }: Props & { node: DrainNod
   const hasTank = session.layer(layer).works.some((w) => w.kind === "tank" && w.target === node.id);
 
   useFrame(({ clock }) => {
-    const { state: run, blockages } = session.layer(layer);
+    const { state: run } = session.layer(layer);
     const state = run.nodes[index];
-    disc.current?.color.set(xray ? loadColour(state.load, blockages[node.id] ?? 0) : "#23272e");
+    disc.current?.color.set(xray ? loadColour(state.load, 0) : "#23272e");
     if (geyser.current) {
       geyser.current.visible = state.surcharge > 0.05;
       const s = 0.8 + 0.25 * Math.sin(clock.elapsedTime * 8 + index);
       geyser.current.scale.set(s, Math.min(2, 0.4 + state.surcharge / 3) * s, s);
     }
     if (tankFill.current) {
-      const fill = Math.max(0.03, run.tankStored[index] / TANK_VOLUME);
+      const fill = Math.max(0.03, run.tankStored[index] / TANK_M3[node.id]);
       tankFill.current.scale.y = fill;
       tankFill.current.position.y = -1.9 + fill * 0.75;
     }

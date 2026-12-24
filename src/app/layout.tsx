@@ -3,9 +3,9 @@ import "@fontsource/patrick-hand";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "DrainGraph · Beat the Monsoon",
+  title: "DrainGraph · Sponge blocks for Hindmata",
   description:
-    "Ten coins, three tools and one cloudburst over a real Mumbai street. A 3D drainage game that runs entirely in your browser.",
+    "Why Hindmata in Mumbai floods, and a drainage proposal tested on a simulation of the real streets. Runs entirely in your browser.",
 };
 
 export const viewport: Viewport = { themeColor: "#fbfaf4" };

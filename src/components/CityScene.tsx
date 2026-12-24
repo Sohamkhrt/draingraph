@@ -5,54 +5,36 @@ import { Canvas } from "@react-three/fiber";
 import { OrbitControls, PerformanceMonitor } from "@react-three/drei";
 import type { Group } from "three";
 import type { Layer, Session } from "@/sim/session";
-import type { Intervention, InterventionKind } from "@/sim/types";
 import { Cars } from "./scene/Cars";
+import { Changes } from "./scene/Changes";
 import { Buildings, Flyovers, Lamps, Rooftops, Trains, Trees } from "./scene/CityBlocks";
 import { FullPipes } from "./scene/FullPipes";
 import { Ground } from "./scene/Ground";
 import { Network } from "./scene/Network";
 import { RenderRig } from "./scene/RenderRig";
-import { Beacons, Slots } from "./scene/Slots";
 import { Storm } from "./scene/Storm";
 import { Water } from "./scene/Water";
-import { Works } from "./scene/Works";
-import { CameraMove, Ready, SHOTS } from "./scene/CameraMove";
+import { CameraMove, SHOTS } from "./scene/CameraMove";
 
 export interface CitySceneProps {
   session: Session;
-  /** "before" shows the same storm with nothing built. */
   layer: Layer;
-  /** Tool whose build sites are on show, or null. */
-  tool: InterventionKind | null;
-  works: Intervention[];
-  /** Turn slowly, on the start screen. */
+  /** Bumped when the storm restarts, so the scene reads the new run. */
+  run: number;
+  /** Show the pipes through the ground. */
+  xray: boolean;
   orbit: boolean;
-  /** Pulse on clogged and overflowing drains, while the storm is on. */
-  alerts: boolean;
   /** Bump to glide back to the overview. */
   home: number;
-  onReady: () => void;
-  onSite: (target: string) => void;
-  onClear: (nodeId: string) => void;
 }
 
-export default function CityScene({
-  session,
-  layer,
-  tool,
-  works,
-  orbit,
-  alerts,
-  home,
-  onReady,
-  onSite,
-  onClear,
-}: CitySceneProps) {
+export default function CityScene({ session, layer, run, xray, orbit, home }: CitySceneProps) {
   const { city } = session;
   const before = useRef<Group>(null);
   const after = useRef<Group>(null);
   /** Sharpness ceiling; drops a notch whenever the machine can't keep up. */
   const [sharpness, setSharpness] = useState(1.5);
+  const view = xray ? "network" : "standard";
 
   return (
     <Canvas
@@ -71,24 +53,26 @@ export default function CityScene({
       }}
     >
       <PerformanceMonitor onDecline={() => setSharpness((s) => Math.max(0.7, s - 0.25))} />
-      <Storm session={session} view="standard" />
-      <Ground city={city} view="standard" />
-      <Buildings city={city} view="standard" />
+      <Storm session={session} view={view} />
+      <Ground city={city} view={view} />
+      <Buildings city={city} view={view} />
       <Flyovers city={city} />
-      <Rooftops city={city} />
-      <Trains city={city} />
-      <Trees city={city} />
-      <Lamps city={city} />
-      <group ref={after}>
-        <Works city={city} works={layer === "live" ? works : []} />
-        <Water key={`water-${layer}`} session={session} view="standard" layer={layer} />
-        <Cars key={`cars-${layer}`} session={session} layer={layer} />
-        <Network key={`pipes-${layer}`} session={session} layer={layer} xray={false} />
+      {!xray && (
+        <>
+          <Rooftops city={city} />
+          <Trains city={city} />
+          <Trees city={city} />
+          <Lamps city={city} />
+        </>
+      )}
+      <group ref={after} key={`${layer}-${run}`}>
+        <Changes city={city} works={session.layer(layer).works} />
+        <Water session={session} view="standard" layer={layer} />
+        <Cars session={session} layer={layer} />
+        <Network session={session} layer={layer} xray={xray} />
         <FullPipes session={session} layer={layer} />
-        {alerts && <Beacons session={session} onDispatch={onClear} />}
       </group>
-      <RenderRig city={city} mirror beforeRef={before} afterRef={after} comparing={false} />
-      {tool && <Slots session={session} kind={tool} onPick={onSite} />}
+      <RenderRig city={city} mirror={!xray} beforeRef={before} afterRef={after} comparing={false} />
       <OrbitControls
         makeDefault
         enableDamping
@@ -101,7 +85,6 @@ export default function CityScene({
         target={SHOTS.overview.look}
       />
       <CameraMove shot="overview" trigger={home} />
-      <Ready onReady={onReady} />
     </Canvas>
   );
 }

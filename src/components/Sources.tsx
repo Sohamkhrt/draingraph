@@ -7,7 +7,10 @@ const LINKS: [string, string, string][] = [
   ["Ground levels", "Copernicus DEM GLO-30, © DLR 2010–2014 and © Airbus Defence and Space 2014–2018, provided under Copernicus by the EU and ESA", "https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM"],
   ["The heaviest hour of 26 July 2005", "National Institute of Disaster Management journal, 2009", "https://nidm.gov.in/journal/PDF/Journal/Journal20092/Journal20092b.pdf"],
   ["Drains carry about 25 mm/hr", "Comptroller and Auditor General, reported by Scroll, 2019", "https://scroll.in/latest/929249"],
-  ["Hindmata floods every year, up to about four feet", "Citizen Matters, 2022", "https://citizenmatters.in/hindmata-junction-mumbai-flooding-bmc/"],
+  ["Hindmata floods every year, up to about four feet; tank works ran July to October 2021", "Citizen Matters, 2022", "https://citizenmatters.in/hindmata-junction-mumbai-flooding-bmc/"],
+  ["Tank sizes used: 28,600 and 16,200 cubic metres", "BMC District Disaster Management Plan", "https://dm.mcgm.gov.in/assets/pdf/Disaster%20Management%20Plan-%20City.pdf"],
+  ["Hindmata tanks cost ₹130 crore, with more spent to enlarge them", "Mumbai Live", "https://www.mumbailive.com/en/infrastructure/mumbai-bmc-to-extend-underground-water-tanks-at-hindmata-69250"],
+  ["Porous paving prices, ₹40–150 per square foot before the base", "Studio Matrx, a commercial price guide", "https://www.studiomatrx.org/guides/grass-pavers-permeable-flooring-india"],
 ];
 
 export function Sources({ onClose }: { onClose: () => void }) {
@@ -38,7 +41,7 @@ export function Sources({ onClose }: { onClose: () => void }) {
         </ul>
         <h3 className="mt-4 text-xl">How the model compares with reports</h3>
         <p>
-          We ran it with nothing built and 190 mm in one hour, about the heaviest hour of 26 July 2005, which was
+          We ran the pipes alone, without tanks, and 190 mm in one hour, about the heaviest hour of 26 July 2005, which was
           measured at Santacruz, 9 km north.
         </p>
         <ul className="mt-1 list-disc space-y-1 pl-5">
@@ -64,7 +67,9 @@ export function Sources({ onClose }: { onClose: () => void }) {
         <h3 className="mt-4 text-xl">Estimated by us</h3>
         <ul className="mt-1 list-disc space-y-1 pl-5">
           <li>The drain network. Mumbai doesn’t publish its pipes, so ours are inferred from the streets and slopes.</li>
-          <li>The two storms (65 and 95 mm/hr), the clogged drains and the 10 coins (₹50 lakh each) are game rules, not forecasts or a real tender.</li>
+          <li>The sponge blocks: each holds 50 mm, which needs about 500 m³ of store, for example 0.3 m deep over a sixth of the block.</li>
+          <li>Cost: porous paving and its base at about ₹860–3,200 per m² over that area, for 219 blocks.</li>
+          <li>The years in the plan are our judgement.</li>
           <li>Ground under the buildings is worked out from satellite heights, and the low spot at Hindmata is deepened by up to 1 m to match flood reports.</li>
         </ul>
       </section>
