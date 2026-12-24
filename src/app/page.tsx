@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { PlanCard } from "@/components/PlanCard";
 import { createSound, type Sound } from "@/components/sound";
 import { Sources } from "@/components/Sources";
 import { score, STORM_SECONDS, type ScenarioId } from "@/sim/game";
@@ -152,8 +153,8 @@ export default function Home() {
         )}
       </div>
 
-      <aside className="panel flex max-h-[55dvh] shrink-0 flex-col gap-3 overflow-y-auto p-3 sm:p-4 lg:max-h-none lg:w-80">
-        <header className="flex items-start justify-between gap-2">
+      <aside className={`panel flex ${phase === "result" ? "max-h-[70dvh]" : "max-h-[55dvh]"} shrink-0 flex-col gap-3 overflow-y-auto p-3 sm:p-4 lg:max-h-none lg:w-80`}>
+        <header className={`flex items-start justify-between gap-2 ${phase === "result" ? "max-lg:hidden" : ""}`}>
           <h1 className="text-3xl leading-none">Beat the Monsoon</h1>
           <button className="link" onClick={toggleSound} aria-pressed={soundOn}>
             {soundOn ? "Sound on" : "Sound off"}
@@ -215,13 +216,13 @@ export default function Home() {
 
         {phase === "result" && (
           <>
-            <p className="text-5xl tracking-widest text-amber-600" role="img" aria-label={`${stars} of 3 stars`}>
-              {"★".repeat(stars)}
-              {"☆".repeat(3 - stars)}
-            </p>
-            <p className="text-2xl leading-tight">
-              {cutPct > 0 ? `Your plan cut the flood by ${cutPct}%.` : "The flood was as bad as with nothing built."}
-            </p>
+            <PlanCard
+              storm={session.scenario.name}
+              peak={session.scenario.peak}
+              works={data.interventions}
+              stars={stars}
+              cutPct={cutPct}
+            />
             {!first && (
               <p className="leading-snug">
                 In a storm this big the drains further down fill up too, so bigger pipes help far less than soaking

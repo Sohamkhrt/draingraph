@@ -42,6 +42,10 @@ body {
   .tool.tank {
     border-bottom-color: #6d4fa8;
   }
+  .card {
+    @apply flex shrink-0 flex-col gap-1.5 border-2 border-slate-800 bg-white p-3 text-center;
+    border-radius: 15px 225px 15px 255px / 255px 15px 225px 15px;
+  }
   .link {
     @apply cursor-pointer text-base whitespace-nowrap underline underline-offset-2;
   }
