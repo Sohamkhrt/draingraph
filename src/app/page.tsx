@@ -1,7 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PaperMap } from "@/components/map/PaperMap";
 import { createSound, type Sound } from "@/components/sound";
 import { Sources } from "@/components/Sources";
 import { score, STORM_SECONDS, type ScenarioId } from "@/sim/game";
@@ -10,6 +10,11 @@ import type { Advice } from "@/sim/notes";
 import { requestAdvice } from "@/sim/notesClient";
 import { Session } from "@/sim/session";
 import type { InterventionKind } from "@/sim/types";
+
+const CityScene = dynamic(() => import("@/components/CityScene"), {
+  ssr: false,
+  loading: () => <p className="grid h-full place-items-center text-xl text-slate-200">Building Hindmata…</p>,
+});
 
 type Phase = "start" | "build" | "storm" | "result";
 
@@ -41,6 +46,9 @@ export default function Home() {
   const [sources, setSources] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
   const sound = useRef<Sound | null>(null);
+  const [home, setHome] = useState(0);
+  const [ready, setReady] = useState(false);
+  const onReady = useCallback(() => setReady(true), []);
 
   const refresh = useCallback(() => setData(session.snapshot()), [session]);
 
@@ -95,6 +103,7 @@ export default function Home() {
     setNotice(null);
     setAdvice(null);
     setWithout(false);
+    setHome((n) => n + 1);
     refresh();
   };
 
@@ -123,15 +132,25 @@ export default function Home() {
 
   return (
     <main className="flex h-dvh w-full flex-col lg:flex-row">
-      <PaperMap
-        session={session}
-        layer={phase === "result" && without ? "before" : "live"}
-        tool={phase === "build" ? tool : null}
-        works={data.interventions}
-        clogged={phase === "storm" ? clogged : []}
-        onSite={place}
-        onClear={clear}
-      />
+      <div className="relative min-h-0 min-w-0 flex-1 bg-slate-900">
+        <CityScene
+          session={session}
+          layer={phase === "result" && without ? "before" : "live"}
+          tool={phase === "build" && ready ? tool : null}
+          works={data.interventions}
+          orbit={phase === "start"}
+          alerts={phase === "storm"}
+          home={home}
+          onReady={onReady}
+          onSite={place}
+          onClear={clear}
+        />
+        {phase !== "start" && (
+          <button className="btn absolute top-2 right-2 text-base" onClick={() => setHome((n) => n + 1)}>
+            Reset view
+          </button>
+        )}
+      </div>
 
       <aside className="panel flex max-h-[55dvh] shrink-0 flex-col gap-3 overflow-y-auto p-3 sm:p-4 lg:max-h-none lg:w-80">
         <header className="flex items-start justify-between gap-2">
@@ -168,7 +187,7 @@ export default function Home() {
               })}
             </div>
             <p className="min-h-6" aria-live="polite">
-              {notice ?? "Tap a dashed circle on the map to build there."}
+              {notice ?? "Tap a glowing circle to build there. Drag to look around."}
             </p>
             <button className="btn primary" onClick={rain}>
               Start the rain
@@ -181,7 +200,7 @@ export default function Home() {
             <p className="text-xl">{session.scenario.name}</p>
             <progress max={STORM_SECONDS} value={data.timeSeconds} aria-label="Storm so far" />
             <p className="min-h-14 text-xl leading-snug" aria-live="assertive">
-              {clogged.length ? "A drain is clogged! Tap the red scribble to clear it." : "Watch where the water goes."}
+              {clogged.length ? "A drain is clogged! Tap it on the map to clear it." : "Watch where the water goes."}
             </p>
             <div className="border-t-2 border-dashed border-slate-400 pt-2 leading-snug">
               <p className="text-xl text-[#c8362f]">

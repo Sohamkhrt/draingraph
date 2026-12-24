@@ -5,6 +5,7 @@
 import { SCENARIOS, SILT_CHOKE, STORM_SECONDS, rainAt, type Result, type ScenarioId, type SiltEvent } from "./game";
 import { buildModel, computeMetrics, createState, FIXED_DT, step, type Model } from "./hydrology";
 import { BUDGET, spent, toggleIntervention } from "./interventions";
+import { createTraffic, stepTraffic, type Traffic } from "./traffic";
 import { loadCity } from "./ward";
 import type { Blockages, Intervention, InterventionKind, Metrics, SimulationState } from "./types";
 
@@ -16,6 +17,7 @@ const CHECK_SECONDS = 20;
 interface Run {
   model: Model;
   state: SimulationState;
+  traffic: Traffic;
   blockages: Blockages;
   peakVolume: number;
   peakAreaPct: number;
@@ -41,7 +43,7 @@ export class Session {
   interventions: Intervention[] = [];
   playing = false;
   speed = 1;
-  /** Bumped whenever works or silt change, so the map can rebuild. */
+  /** Bumped whenever works or silt change, so the 3D scene can rebuild. */
   revision = 0;
   /** Silt events that have happened and not yet been announced to the player. */
   private alerts: SiltEvent[] = [];
@@ -74,6 +76,7 @@ export class Session {
     return {
       model: buildModel(this.city, works, {}),
       state: createState(this.city),
+      traffic: createTraffic(this.city),
       blockages: {},
       peakVolume: 0,
       peakAreaPct: 0,
@@ -163,6 +166,7 @@ export class Session {
     const rain = rainAt(this.scenario.peak, time);
     for (const run of [this.live, this.shadow]) {
       step(run.model, run.state, rain);
+      stepTraffic(this.city, run.traffic, run.state.waterDepth, FIXED_DT);
       if (run.state.time % CHECK_SECONDS !== 0) continue;
       const metrics = computeMetrics(run.model, run.state, rain);
       run.peakVolume = Math.max(run.peakVolume, metrics.floodedVolume);
@@ -172,8 +176,8 @@ export class Session {
 
   layer(which: Layer) {
     const run = which === "live" ? this.live : this.shadow;
-    const { state, blockages } = run;
-    return { state, blockages, works: which === "live" ? this.interventions : [] };
+    const { state, traffic, blockages } = run;
+    return { state, traffic, blockages, works: which === "live" ? this.interventions : [] };
   }
 
   fullPipes(which: Layer): string[] {

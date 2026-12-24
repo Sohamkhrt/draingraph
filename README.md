@@ -2,7 +2,7 @@
 
 **You have ₹5 Cr to protect a real Mumbai road before the cloudburst hits.**
 
-DrainGraph is a hand-drawn drainage game set in Hindmata, Mumbai: a real piece of the city with
+DrainGraph is a 3D drainage game set in Hindmata, Mumbai: a real piece of the city with
 its buildings, streets and ground levels. It runs entirely in the browser, with no server,
 database, accounts, API keys or third-party requests.
 
@@ -18,8 +18,8 @@ You have 10 coins (₹50 lakh each) and three tools.
 | Bigger pipe | 2 | carries it away |
 | Tank | 3 | stores it below |
 
-Tap the dashed circles to build, then start the rain. A storm lasts 60 seconds. Twice a drain
-clogs; tap the red scribble to clear it. You get up to three stars for how much lower the flood
+Tap the glowing circles to build, then start the rain. A storm lasts 60 seconds. Twice a drain
+clogs; tap it to clear it. You get up to three stars for how much lower the flood
 peak is than in the same storm with nothing built, and you can flip between the two maps. After
 the first storm (65 mm/hr) comes a bigger one (95 mm/hr).
 
